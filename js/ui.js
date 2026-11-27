@@ -90,8 +90,13 @@
         if (need > 0) { mz.run(need * window.MZ.CPU_HZ / audio.rate); audio.flush(mz.cpu.t); }
       } else {
         if (synced) { audio.stop(); synced = false; }
-        const k = tapeRushing() ? 20 : speed;
-        mz.run(dt * (window.MZ.CPU_HZ / 1000) * k);
+        const k = tapeRushing() ? Math.max(20, speed) : speed;
+        // run in slices, and stop early if this frame is taking too long (a slow phone at x16)
+        const total = dt * (window.MZ.CPU_HZ / 1000) * k, slice = window.MZ.CPU_HZ / 100, t0 = performance.now();
+        for (let done = 0; done < total; done += slice) {
+          mz.run(Math.min(slice, total - done));
+          if (performance.now() - t0 > 40) break;
+        }
       }
     } catch (e) {
       running = false; looping = false; showMsg('止まりました: ' + e.message); return;
@@ -386,7 +391,11 @@
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   $('power').addEventListener('click', () => start());
   $('iplreset').addEventListener('click', () => { if (mz && running) { mz.iplReset(); canvas.focus(); } else start(); });
-  $('fast').addEventListener('click', () => { speed = speed === 1 ? 4 : 1; $('fast').classList.toggle('on', speed !== 1); });
+  $('speed').addEventListener('change', () => {
+    speed = +$('speed').value || 1;
+    $('speed').classList.toggle('on', speed !== 1);
+    last = performance.now();
+  });
   function soundLabel() { $('sound').textContent = set.sound ? '音 あり' : '音 なし'; $('sound').classList.toggle('on', set.sound); }
   $('sound').addEventListener('click', () => { set.sound = !set.sound; saveSet(); if (set.sound) audio.start(); soundLabel(); });
   $('vol').addEventListener('input', e => { set.vol = e.target.value / 100; audio.setVolume(set.vol); saveSet(); });
