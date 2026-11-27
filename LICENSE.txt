@@ -27,6 +27,7 @@ shapes in js/font16.js, tools/). It does not cover:
 - js/font16.js: made from GNU Unifont JP, under the SIL Open Font License 1.1
   (see FONT_LICENSE.txt). The extra symbols drawn for this player are also
   released under the SIL OFL 1.1.
-- demo/*.d88: games by nezipop (リーベル戦記, LIMIT OVER), (c) 2026 nezipop,
+- demo/*.d88: games by nezipop (XELA BLADE, WIREGATE, LIMIT OVER, リーベル戦記),
+  (c) 2026 nezipop,
   included so the player can be tried at once. They are not under the MIT
   license.
