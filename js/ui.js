@@ -151,6 +151,18 @@
     b.addEventListener('contextmenu', e => e.preventDefault());
     return b;
   }
+  // iPhone: a long press or quick taps on the keys bring up the text-selection bar, the magnifier or the callout menu,
+  //   and two quick taps zoom.  Pointer events (which the keys use) still come when the touch events are cancelled.
+  const noTouchDefault = sel => e => { if (e.target.closest && e.target.closest(sel) && e.cancelable) e.preventDefault(); };
+  for (const [id, sel] of [['osk', '.k, .dpad'], ['screenWrap', '*']]) {
+    const el = $(id);
+    el.addEventListener('touchstart', noTouchDefault(sel), { passive: false });
+    el.addEventListener('touchend', noTouchDefault(sel), { passive: false });
+    el.addEventListener('touchmove', noTouchDefault(sel), { passive: false });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('selectstart', e => e.preventDefault());
+    el.addEventListener('gesturestart', e => e.preventDefault());
+  }
   function line(keys) { const d = document.createElement('div'); d.className = 'line'; for (const k of keys) d.appendChild(Array.isArray(k) ? keyEl(k[0], k[1], k[2]) : keyEl(k)); return d; }
   function buildOsk() {
     const box = $('osk'); box.innerHTML = '';
