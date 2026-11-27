@@ -26,7 +26,7 @@
   .card h2 { font-size: 13px; color: var(--dim); margin: 0 0 6px; font-weight: 600; }
   button, select, label.btn { background: #222832; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
   button:hover, label.btn:hover { border-color: #5a6575; }
-  button.on { background: var(--on); border-color: #3f9a64; }
+  button.on, select.on { background: var(--on); border-color: #3f9a64; }
   button:disabled { opacity: .45; cursor: default; }
   .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #20252c; }
   .row:first-of-type { border-top: 0; }
@@ -89,7 +89,13 @@
     <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select>
     <button id="power" title="電源を入れ直す(メモリの中身も消える)">電源を入れ直す</button>
     <button id="iplreset" title="背面の IPL リセット(BASIC の BOOT と同じ)">IPL リセット</button>
-    <button id="fast" title="4 倍速(音は消える)">早送り</button>
+    <select id="speed" title="速さ(1 倍のときだけ音が出ます)">
+      <option value="1" selected>速さ ×1</option>
+      <option value="2">×2</option>
+      <option value="4">×4</option>
+      <option value="8">×8</option>
+      <option value="16">×16</option>
+    </select>
     <button id="sound">音 あり</button>
     <input id="vol" type="range" min="0" max="100" value="50" title="音量" style="width:90px">
     <label class="btn">ファイルを開く<input id="file" type="file" multiple hidden></label>
@@ -113,7 +119,7 @@
     <ol class="note" style="padding-left:1.4em">
       <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
         ディスク = D88・DSK、テープ = MZT・MZF・M12、カセットの録音 = WAV・MTI(読み込むと MZT に変えます)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
-      <li>上の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>電源を入れ直す</b>を押します。ディスクがあればディスクから、無ければテープから起動します。</li>
+      <li>上の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>電源を入れ直す</b>を押します。<b>速さ</b>は ×1〜×16 から選べます(×1 のときだけ音が出ます)。ディスクがあればディスクから、無ければテープから起動します。</li>
       <li><b>BASIC が要るソフト</b>: お手持ちの BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「IPL リセット」を押します。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
