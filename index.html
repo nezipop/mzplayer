@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>MZ-80B / MZ-2000 / MZ-2200 プレイヤー</title>
+<meta name="description" content="シャープ MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM・BASIC は手持ちのものを読み込む形。">
+<style>
+  :root { --bg: #0e1013; --panel: #171a1f; --line: #2a2f37; --ink: #e8e8e8; --dim: #9aa3ad; --acc: #ffc94a; --on: #2f7d4f; }
+  * { box-sizing: border-box; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header small { color: var(--dim); }
+  main { max-width: 1060px; margin: 0 auto; padding: 0 12px 40px; }
+  #screenWrap { position: relative; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #screen { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: auto; outline: none; }
+  #screenWrap.dots #screen { aspect-ratio: 16 / 10; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.72); padding: 20px; }
+  #msg[hidden] { display: none; }
+  #msg .go b { display: block; font-size: 24px; color: var(--acc); }
+  #msg .go span { color: var(--dim); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .card h2 { font-size: 13px; color: var(--dim); margin: 0 0 6px; font-weight: 600; }
+  button, select, label.btn { background: #222832; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover, label.btn:hover { border-color: #5a6575; }
+  button.on { background: var(--on); border-color: #3f9a64; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #20252c; }
+  .row:first-of-type { border-top: 0; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+  .row .name b { color: var(--ink); font-weight: 500; }
+  .row .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .row .acts button { padding: 4px 8px; font-size: 13px; }
+  .state { display: inline-block; min-width: 3.5em; text-align: center; border-radius: 4px; padding: 0 6px; background: #2a2f37; font-size: 12px; }
+  .state.play { background: #2f6e9a; } .state.rec { background: #9a2f2f; }
+  #drop { position: fixed; inset: 0; background: rgba(40,80,140,.35); border: 4px dashed #8ab4ff; display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 10; }
+  body.dragging #drop { display: flex; }
+  table.keys { border-collapse: collapse; font-size: 12px; }
+  table.keys td { border: 1px solid #2a2f37; padding: 2px 6px; }
+  details summary { cursor: pointer; color: var(--dim); }
+  /* the screen keyboard (phones): right under the screen */
+  #osk { display: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; margin-top: 8px; }
+  #osk.show { display: block; }
+  #osk .tabs { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+  #osk .tabs button { padding: 4px 10px; font-size: 13px; }
+  #osk .hint { color: var(--dim); font-size: 12px; flex: 1 1 200px; }
+  #osk .pane { display: none; } #osk .pane.show { display: block; }
+  #osk .k { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; height: 42px; margin: 2px; border: 1px solid #39414d; border-radius: 6px; background: #222832; font-size: 12px; touch-action: none; overflow: hidden; white-space: nowrap; }
+  #osk .k.on { background: var(--on); border-color: #3f9a64; }
+  #osk .line { display: flex; }
+  #osk .padbox { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  #osk .dpad { position: relative; width: 168px; height: 168px; flex: none; border-radius: 50%; background: #1d2229; border: 1px solid #39414d; touch-action: none; }
+  #osk .dpad span { position: absolute; color: var(--dim); font-size: 18px; transform: translate(-50%, -50%); }
+  #osk .dpad.on-u .u, #osk .dpad.on-d .d, #osk .dpad.on-l .l, #osk .dpad.on-r .r { color: var(--acc); }
+  #osk .side { flex: 1 1 auto; min-width: 0; }
+  #osk .side .k { height: 48px; font-size: 14px; }
+  .note { color: var(--dim); font-size: 12px; }
+  #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  #dlg[hidden] { display: none; }
+  #dlg .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; max-width: 420px; width: calc(100% - 32px); }
+  #dlg .box p { margin: 0 0 10px; }
+  #dlg input[type=text] { width: 100%; padding: 8px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; margin-bottom: 10px; }
+  #dlg .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 24px; }
+  footer a { color: var(--dim); }
+  details.card > summary { cursor: pointer; }
+  code { background: #0e1013; padding: 0 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MZ-80B / MZ-2000 / MZ-2200 プレイヤー</h1>
+  <small>ディスク(D88・DSK)・テープ(MZT・録音の WAV)をブラウザで動かします。ROM と BASIC はお手持ちのものを読み込んでください</small>
+</header>
+<main>
+  <div id="screenWrap">
+    <canvas id="screen" width="640" height="480" tabindex="0"></canvas>
+    <div id="msg"></div>
+  </div>
+  <div id="osk"></div>
+
+  <div class="bar">
+    <select id="model" title="機種">
+      <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
+    </select>
+    <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select>
+    <button id="power" title="電源を入れ直す(メモリの中身も消える)">電源を入れ直す</button>
+    <button id="iplreset" title="背面の IPL リセット(BASIC の BOOT と同じ)">IPL リセット</button>
+    <button id="fast" title="4 倍速(音は消える)">早送り</button>
+    <button id="sound">音 あり</button>
+    <input id="vol" type="range" min="0" max="100" value="50" title="音量" style="width:90px">
+    <label class="btn">ファイルを開く<input id="file" type="file" multiple hidden></label>
+    <button id="oskBtn" title="画面のキーボード(スマホ用)">キーボード</button>
+  </div>
+
+
+  <div class="card">
+    <h2>デモ(作者の自作ゲーム。すぐに遊べます)</h2>
+    <div class="bar">
+      <button data-demo="demo/LIEBEL.d88" data-name="リーベル戦記.d88" data-model="mz2000">リーベル戦記(RPG)</button>
+      <button data-demo="demo/LIMITOVER.d88" data-name="LIMIT OVER.d88" data-model="mz2000">LIMIT OVER(レース)</button>
+    </div>
+    <div class="note">どちらも MZ-2000 用。ドライブ 1 に入れて電源を入れ直します(入っていたディスクは出します)。</div>
+  </div>
+
+  <details class="card" id="help">
+    <summary><b>使い方</b></summary>
+    <ol class="note" style="padding-left:1.4em">
+      <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
+        ディスク = D88・DSK、テープ = MZT・MZF・M12、カセットの録音 = WAV・MTI(読み込むと MZT に変えます)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
+      <li>上の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>電源を入れ直す</b>を押します。ディスクがあればディスクから、無ければテープから起動します。</li>
+      <li><b>BASIC が要るソフト</b>: お手持ちの BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
+      <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「IPL リセット」を押します。</li>
+      <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
+      <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
+      <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄で読み込むと本物で起動します。</li>
+      <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「キー全部」= MZ のキー)。</li>
+    </ol>
+    <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません。</p>
+  </details>
+
+  <div class="card">
+    <h2>ディスク(D88・DSK)</h2>
+    <div id="drives"></div>
+  </div>
+
+  <div class="card">
+    <h2>テープ(MZT・WAV)</h2>
+    <div class="row">
+      <span>テープ <span id="tapeState" class="state">止</span></span>
+      <span class="name" id="tapeName">なし</span>
+      <span class="acts">
+        <button id="tapeIn">入れる</button><button id="tapeBlank">空のテープ</button><button id="tapeRew">巻き戻す</button>
+        <button id="tapeOut">出す</button><button id="tapeSave" disabled>録音したものを保存</button>
+      </span>
+    </div>
+    <div class="note">テープが回っている間は自動で早送りします。BASIC が要るソフトは、BASIC の MZT とソフトの MZT を両方入れると 1 本のテープとしてつながります(BASIC が先)。</div>
+  </div>
+
+  <div class="card">
+    <h2>ROM(お手持ちのもの。このブラウザの中だけに保存し、どこにも送りません)</h2>
+    <div class="row"><span>IPL</span><span class="name" id="iplName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="iplFile" type="file" hidden></label><button id="iplDel">消す</button></span></div>
+    <div class="row"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
+  </div>
+
+  <div class="card">
+    <h2>設定</h2>
+    <div class="bar">
+      <label><input type="checkbox" id="arrowNum"> 矢印キーをテンキー 8・2・4・6 として送る</label>
+      <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
+      <label><input type="checkbox" id="dots"> ドットを正方形に(16:10)</label>
+      <label><input type="checkbox" id="vwait" checked> V-RAM の待ちを入れる(本物の速さ)</label>
+    </div>
+    <details>
+      <summary>キーの対応(PC → MZ)</summary>
+      <table class="keys" id="keyTable"></table>
+      <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、左 Ctrl・左 Alt = GRPH、右 Ctrl・右 Alt・かな = カナ、CapsLock = SFT LOCK。テンキーはそのまま MZ のテンキー(* = 00)。</p>
+    </details>
+  </div>
+  <footer>© 2026 nezipop / プレイヤー: MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました</footer>
+</main>
+<div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
+<div id="drop">ここに落とすと読み込みます</div>
+<script src="js/z80.js"></script>
+<script src="js/fdc.js"></script>
+<script src="js/pit8253.js"></script>
+<script src="js/tape.js"></script>
+<script src="js/mz.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/font16.js"></script>
+<script src="js/keymap.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

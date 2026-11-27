@@ -1,0 +1,459 @@
+// ui.js -- the page of the player: files, drives, tape, ROMs, settings, keys, the screen and the sound.
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const Store = window.MZStore, KEYS = window.MZKEYS;
+  const canvas = $('screen'), ctx = canvas.getContext('2d');
+  const src = document.createElement('canvas'); src.width = 640; src.height = 400;
+  const sctx = src.getContext('2d'), img = sctx.createImageData(640, 400), out32 = new Uint32Array(img.data.buffer);
+  const big = document.createElement('canvas'), bctx = big.getContext('2d');
+  const msg = $('msg');
+
+  // ---- settings ----
+  const SETKEY = 'mzplayer-settings';
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, tapeFast: true, dots: false, vwait: true, sound: true, vol: 0.5 },
+    (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
+  const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
+
+  // ---- what is loaded ----
+  const media = { drives: [null, null, null, null], tape: [], ipl: null, font: null };   // drive: { name, key, bytes }
+  let mz = null, running = false, speed = 1, last = 0, synced = false;
+  const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
+  const LEAD = 0.09;
+
+  // ---- the machine ----
+  function build() {
+    mz = new window.MZ({ model: set.model, ipl: media.ipl, vramWait: set.vwait, seed: (Date.now() & 0x7fffffff) | 1 });
+    media.drives.forEach((d, i) => { if (d) mz.fdc.insert(i, d.bytes, d.name); });
+    mz.fdc.onwrite = drive => diskWritten(drive);
+    if (media.tape.length) { media.tape.forEach((t, i) => mz.tape.load(t.bytes, i > 0)); }
+    mz.tape.onsave = () => { $('tapeSave').disabled = false; };
+    mz.tape.onchange = () => showTape();
+    mz.onspeaker = (t, v) => audio.write(t, v);
+    window.mz = mz;   // for looking inside from the console
+    audio.stop(); audio.level = 0; synced = false;
+  }
+  function powerOn() {
+    build(); held.clear(); syncKeys(); draw(); showDrives(); showTape();
+    running = true; last = performance.now();
+    if (!looping) { looping = true; requestAnimationFrame(frame); }
+    canvas.focus();
+  }
+  // a disk the program wrote: keep it in the browser (a little later, so that many sectors make one save)
+  const pending = new Set(); let saveTimer = 0;
+  function diskWritten(drive) {
+    pending.add(drive);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      for (const i of pending) {
+        const d = media.drives[i], dk = mz && mz.fdc.disks[i];
+        if (d && dk) { d.bytes = dk.toD88(); Store.put('disk:' + d.key, d.bytes); }
+      }
+      pending.clear(); saveSession(); showDrives();
+    }, 800);
+  }
+
+  // ---- the screen ----
+  function fit() {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const k = Math.max(1, Math.ceil(w / 640));
+    if (big.width !== 640 * k) { big.width = 640 * k; big.height = 400 * k; }
+    present();
+  }
+  function present() {
+    bctx.imageSmoothingEnabled = false; bctx.drawImage(src, 0, 0, big.width, big.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(big, 0, 0, canvas.width, canvas.height);
+  }
+  function font() { return media.font ? { rom: media.font } : { f16: window.MZFONT16 }; }
+  function draw() {
+    if (!mz) return;
+    mz.render400(out32, font(), set.monitor);
+    sctx.putImageData(img, 0, 0); present(); mz.dirty = false;
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
+  window.addEventListener('resize', fit);
+
+  // ---- running ----
+  let looping = false;
+  const soundNow = () => set.sound && speed === 1 && audio.running && !tapeRushing();
+  const tapeRushing = () => set.tapeFast && mz && mz.tape.playing && !mz.tape.recording && mz.tape.loaded();
+  function frame(now) {
+    if (!running) { looping = false; return; }
+    const dt = Math.min(now - last, 50); last = now;
+    try {
+      if (soundNow()) {
+        if (!synced) { audio.resync(mz.cpu.t); synced = true; }
+        const need = Math.min(audio.rate * LEAD - audio.queued, audio.rate * 0.1);
+        if (need > 0) { mz.run(need * window.MZ.CPU_HZ / audio.rate); audio.flush(mz.cpu.t); }
+      } else {
+        if (synced) { audio.stop(); synced = false; }
+        const k = tapeRushing() ? 20 : speed;
+        mz.run(dt * (window.MZ.CPU_HZ / 1000) * k);
+      }
+    } catch (e) {
+      running = false; looping = false; showMsg('止まりました: ' + e.message); return;
+    }
+    if (mz.dirty) draw();
+    if (mz.tape.playing) showTapePos();
+    requestAnimationFrame(frame);
+  }
+  function showMsg(html) { msg.innerHTML = html; msg.hidden = !html; }
+
+  // ---- keys ----
+  const held = new Set(), osk = new Set();
+  function syncKeys() {
+    if (!mz) return;
+    mz.keys.fill(0);
+    for (const code of held) { const k = KEYS.lookup(code, set.arrowNum); if (k) mz.keys[k[0]] |= 1 << k[1]; }
+    for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+  }
+  const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
+  window.addEventListener('keydown', e => {
+    if (typing(e) || e.metaKey || !$('dlg').hidden) return;
+    if (!KEYS.lookup(e.code, set.arrowNum)) return;
+    e.preventDefault(); held.add(e.code); syncKeys();
+  });
+  window.addEventListener('keyup', e => { if (held.delete(e.code)) { e.preventDefault(); syncKeys(); } });
+  window.addEventListener('blur', () => { held.clear(); syncKeys(); });
+
+  // ---- the screen keyboard (phones) ----
+  //   "ゲーム": a direction pad (arrows, or the ten-key 8 2 4 6 when that setting is on; slide the finger to change
+  //   direction, diagonals press two keys) and big buttons.  "キー全部": the MZ keys, SHIFT / カナ / GRPH stay down
+  //   until the next key is let go.
+  const nameToRB = {};
+  KEYS.NAMES.forEach((r, row) => r.forEach((n, bit) => { if (n && !(n in nameToRB)) nameToRB[n] = row * 8 + bit; }));
+  const STICKY = { SHIFT: 1, 'カナ': 1, GRPH: 1 };
+  const sticky = new Set();
+  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
+  function keyEl(n, label, grow) {
+    const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
+    if (grow) b.style.flexGrow = grow;
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
+      if (STICKY[n]) { const on = !sticky.has(n); if (on) sticky.add(n); else sticky.delete(n); b.classList.toggle('on', on); press(n, on); return; }
+      b.classList.add('on'); press(n, true);
+    });
+    const up = e => {
+      if (STICKY[n] || !b.classList.contains('on')) return;
+      e.preventDefault(); b.classList.remove('on'); press(n, false);
+      if (sticky.size) setTimeout(() => { for (const s of sticky) press(s, false); sticky.clear(); $('osk').querySelectorAll('.k.on').forEach(k => { if (STICKY[k.dataset.n]) k.classList.remove('on'); }); }, 80);
+    };
+    b.dataset.n = n;
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    return b;
+  }
+  function line(keys) { const d = document.createElement('div'); d.className = 'line'; for (const k of keys) d.appendChild(Array.isArray(k) ? keyEl(k[0], k[1], k[2]) : keyEl(k)); return d; }
+  function buildOsk() {
+    const box = $('osk'); box.innerHTML = '';
+    const tabs = document.createElement('div'); tabs.className = 'tabs';
+    const panes = {};
+    const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
+    const t1 = tabBtn('pad', 'ゲーム'); tabBtn('keys', 'キー全部');
+    const hint = document.createElement('span'); hint.className = 'hint';
+    hint.textContent = '押している間だけ MZ のキーが押されます。十字は ' + (set.arrowNum ? 'テンキー 8・2・4・6' : '矢印キー') + '(設定で切り替え)';
+    tabs.appendChild(hint); box.appendChild(tabs);
+    // the game pane
+    const pad = document.createElement('div'); pad.className = 'pane'; panes.pad = pad;
+    const pb = document.createElement('div'); pb.className = 'padbox';
+    const dp = document.createElement('div'); dp.className = 'dpad';
+    dp.innerHTML = '<span class="u" style="left:50%;top:16%">▲</span><span class="d" style="left:50%;top:84%">▼</span><span class="l" style="left:16%;top:50%">◀</span><span class="r" style="left:84%;top:50%">▶</span>';
+    let dir = '';
+    const dkeys = { u: () => set.arrowNum ? 'テ8' : '↑', d: () => set.arrowNum ? 'テ2' : '↓', l: () => set.arrowNum ? 'テ4' : '←', r: () => set.arrowNum ? 'テ6' : '→' };
+    const setDir = nd => {
+      for (const c of 'udlr') { const was = dir.includes(c), now = nd.includes(c); if (was !== now) press(dkeys[c](), now); }
+      dir = nd; dp.className = 'dpad' + [...nd].map(c => ' on-' + c).join('');
+    };
+    const dirAt = e => {
+      const r = dp.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+      if (Math.hypot(x, y) < r.width * 0.12) return '';
+      const a = Math.atan2(y, x) * 180 / Math.PI;   // 0 = right, 90 = down
+      const sect = Math.round(a / 45);
+      return { 0: 'r', 1: 'dr', 2: 'd', 3: 'dl', 4: 'l', '-4': 'l', '-3': 'ul', '-2': 'u', '-1': 'ur' }[sect];
+    };
+    let dpDown = false;
+    dp.addEventListener('pointerdown', e => { e.preventDefault(); dpDown = true; try { dp.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } setDir(dirAt(e)); });
+    dp.addEventListener('pointermove', e => { if (dpDown) setDir(dirAt(e)); });
+    const dup = () => { dpDown = false; setDir(''); };
+    dp.addEventListener('pointerup', dup); dp.addEventListener('pointercancel', dup); dp.addEventListener('lostpointercapture', dup);
+    pb.appendChild(dp);
+    const side = document.createElement('div'); side.className = 'side';
+    side.appendChild(line([['SPACE', 'SPACE', 2], 'CR']));
+    side.appendChild(line(['1', '2', '3', '4', '5']));
+    side.appendChild(line(['Y', 'N', ['BREAK', 'BREAK', 2]]));
+    pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
+    // all the keys
+    const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
+    kp.appendChild(line(['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10']));
+    kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '^', '\\']));
+    kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '@', '[']));
+    kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', ':', ']']));
+    kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', '?']));
+    kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5], 'DEL']));
+    kp.appendChild(line(['↑', '↓', '←', '→', 'CLR', ['BREAK', 'BREAK', 1.5]]));
+    const tk = line([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => ['テ' + d, String(d)]));
+    tk.querySelectorAll('.k').forEach(k => { k.style.background = '#1d2a33'; });
+    const tl = document.createElement('span'); tl.textContent = 'テンキー'; tl.style.cssText = 'align-self:center;font-size:11px;color:var(--dim);padding:0 4px;white-space:nowrap';
+    tk.insertBefore(tl, tk.firstChild); kp.appendChild(tk);
+    box.appendChild(kp);
+    t1.click();
+  }
+  buildOsk();
+  $('oskBtn').addEventListener('click', () => { const on = $('osk').classList.toggle('show'); $('oskBtn').classList.toggle('on', on); if (on) $('screenWrap').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+
+  // the key table on the page
+  (function () {
+    const rev = {};
+    for (const [code, rb] of Object.entries(KEYS.K)) { const n = KEYS.NAMES[rb[0]][rb[1]]; (rev[n] = rev[n] || []).push(code.replace(/^Key|^Digit/, '')); }
+    let h = '';
+    for (const n of Object.keys(rev)) h += '<tr><td>' + n + '</td><td>' + rev[n].join(', ') + '</td></tr>';
+    $('keyTable').innerHTML = h;
+  })();
+
+  // ---- a small dialog in the page (prompt() is not allowed everywhere) ----
+  //   ask(text, buttons [{label, value}], input default or null) -> Promise of { value, text } (value null = cancelled)
+  function ask(text, buttons, input) {
+    return new Promise(res => {
+      const box = $('dlg'), inp = $('dlgInput'), btns = $('dlgBtns');
+      $('dlgText').textContent = text;
+      inp.hidden = input === null || input === undefined; inp.value = input || '';
+      btns.innerHTML = '';
+      const done = v => { box.hidden = true; res({ value: v, text: inp.value }); canvas.focus(); };
+      for (const b of buttons) { const e = document.createElement('button'); e.textContent = b.label; e.addEventListener('click', () => done(b.value)); btns.appendChild(e); }
+      const c = document.createElement('button'); c.textContent = 'やめる'; c.addEventListener('click', () => done(null)); btns.appendChild(c);
+      inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(buttons[0].value); };
+      box.hidden = false; if (!inp.hidden) inp.focus();
+    });
+  }
+
+  // ---- files ----
+  const readFile = f => f.arrayBuffer().then(b => new Uint8Array(b));
+  function kindOf(name, bytes) {
+    const n = name.toLowerCase();
+    if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
+    if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
+    if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
+    if (bytes.length === 2048) return /font|cg|char/.test(n) ? 'font' : /ipl|boot/.test(n) ? 'ipl' : 'rom?';
+    if (/\.(dat|bin|mem|ram)$/.test(n) && bytes.length <= 65536) return 'snap';
+    if (bytes.length > 0x2b0 && bytes[0x1b] !== undefined && (bytes[0x1c] | bytes[0x1d] << 8 | bytes[0x1e] << 16) === bytes.length) return 'disk';
+    return 'tape';
+  }
+  async function openFiles(list, opt) {
+    opt = opt || {};
+    const tapes = [];
+    for (const f of list) {
+      const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
+      if (kind === 'disk') await insertDisk(opt.drive !== undefined ? opt.drive : freeDrive(), f.name, bytes, false);
+      else if (kind === 'wav') {
+        const m = Tape.parseWAV(bytes);
+        if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m });
+        else await ask(f.name + ': 録音からテープの中身を読み取れませんでした。', [{ label: 'OK', value: 1 }]);
+      }
+      else if (kind === 'tape') tapes.push({ name: f.name, bytes });
+      else if (kind === 'ipl' || kind === 'font') await setRom(kind, f.name, bytes);
+      else if (kind === 'rom?') {
+        const r = await ask(f.name + '(2 KB)はどちらの ROM ですか?', [{ label: 'IPL ROM', value: 'ipl' }, { label: '文字 ROM', value: 'font' }]);
+        if (r.value) await setRom(r.value, f.name, bytes);
+      } else if (kind === 'snap') {
+        const r = await ask(f.name + ': メモリの写しを読み込みます。始める番地(16 進)は?(MZ-80B の BASIC SB-5520 とプログラムの写しなら、BASIC の再開の入口 1300)', [{ label: '読み込む', value: 'ok' }], '0000');
+        if (!r.value) continue;
+        const at = parseInt(r.text, 16) || 0;
+        start(() => { mz.loadSnapshot(bytes, at); });
+      }
+    }
+    if (tapes.length) insertTape(tapes, !!opt.append);
+  }
+  function freeDrive() { const i = media.drives.findIndex(d => !d); return i < 0 ? 0 : i; }
+  async function insertDisk(i, name, bytes, quiet) {
+    const key = Store.hash(bytes);
+    const saved = await Store.get('disk:' + key);
+    media.drives[i] = { name, key, bytes: saved ? new Uint8Array(saved) : bytes, orig: bytes, saved: !!saved };
+    if (mz) mz.fdc.insert(i, media.drives[i].bytes, name);
+    saveSession(); showDrives();
+    if (!quiet && i === 0 && mz && running) { /* a new boot disk: the user presses IPL reset or power */ }
+  }
+  function ejectDisk(i) { media.drives[i] = null; if (mz) mz.fdc.eject(i); saveSession(); showDrives(); }
+  function insertTape(list, append) {
+    if (!append) media.tape = [];
+    media.tape.push(...list);
+    if (mz) { mz.tape.load(list[0].bytes, append); for (let k = 1; k < list.length; k++) mz.tape.load(list[k].bytes, true); }
+    saveSession(); showTape();
+  }
+  async function setRom(kind, name, bytes) {
+    media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });
+    showRoms();
+    if (kind === 'font') draw();
+    if (kind === 'ipl' && running) showMsg('<div>IPL ROM を読み込みました。「電源を入れ直す」で使われます。</div>'), setTimeout(() => showMsg(''), 2500);
+  }
+  // save a file to the viewer's machine.  On a normal page: a download.  Inside a claude.ai artifact the page may only
+  //   offer some kinds of files, so the file goes inside a .zip (stored, no compression).
+  function zip(name, bytes) {
+    const crcT = zip.t || (zip.t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+    let c = 0xffffffff; for (const x of bytes) c = crcT[(c ^ x) & 255] ^ (c >>> 8); c = (c ^ 0xffffffff) >>> 0;
+    const fn = new TextEncoder().encode(name), n = bytes.length;
+    const out = new Uint8Array(30 + fn.length + n + 46 + fn.length + 22), dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(8, 0, true); dv.setUint32(14, c, true); dv.setUint32(18, n, true); dv.setUint32(22, n, true); dv.setUint16(26, fn.length, true);
+    out.set(fn, 30); out.set(bytes, 30 + fn.length);
+    const cd = 30 + fn.length + n;
+    dv.setUint32(cd, 0x02014b50, true); dv.setUint16(cd + 4, 20, true); dv.setUint16(cd + 6, 20, true); dv.setUint32(cd + 16, c, true); dv.setUint32(cd + 20, n, true); dv.setUint32(cd + 24, n, true); dv.setUint16(cd + 28, fn.length, true);
+    out.set(fn, cd + 46);
+    const end = cd + 46 + fn.length;
+    dv.setUint32(end, 0x06054b50, true); dv.setUint16(end + 8, 1, true); dv.setUint16(end + 10, 1, true); dv.setUint32(end + 12, 46 + fn.length, true); dv.setUint32(end + 16, cd, true);
+    return out;
+  }
+  async function download(name, bytes) {
+    if (window.claude && window.claude.use) {
+      const dl = await window.claude.use('downloads').catch(() => null);
+      if (dl) {
+        try { await dl.save({ filename: name + '.zip', data: zip(name, bytes) }); }
+        catch (e) { if (e && e.code !== 'declined') ask('保存できませんでした(' + (e.code || e) + ')', [{ label: 'OK', value: 1 }]); }
+        return;
+      }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  // what was in the drives last time
+  function saveSession() {
+    Store.put('session', { drives: media.drives.map(d => d && { name: d.name, key: d.key, orig: d.orig }), tape: media.tape });
+  }
+
+  // ---- the panels ----
+  function showDrives() {
+    const box = $('drives'); box.innerHTML = '';
+    media.drives.forEach((d, i) => {
+      const row = document.createElement('div'); row.className = 'row';
+      const dk = mz && mz.fdc.disks[i];
+      row.innerHTML = '<span>ドライブ ' + (i + 1) + '</span><span class="name">' + (d ? '<b>' + esc(d.name) + '</b>' + (d.saved ? '(書き込みあり)' : '') : 'なし') + '</span><span class="acts"></span>';
+      const acts = row.querySelector('.acts');
+      const btn = (t, f, dis) => { const b = document.createElement('button'); b.textContent = t; b.disabled = !!dis; b.addEventListener('click', f); acts.appendChild(b); return b; };
+      btn('入れる', () => pick(fs => openFiles(fs, { kind: 'disk', drive: i })));
+      btn('出す', () => ejectDisk(i), !d);
+      // machine-language programs on the disk (the Disk BASIC directory): load one where it says and start it, as the
+      // DOS / monitor's run command would.  Memory is kept, so a program that needs the DOS or monitor the disk booted
+      // (DISK MONITOR's MIRANDA jumps back to it) works after that boot.
+      const objs = dk ? mz.diskFiles(i).filter(f => f.mode === 1) : [];
+      if (objs.length) btn('プログラムを起動', async () => {
+        const boot = mz.fdc.record(i, 0)[0] === 1;
+        const r = await ask((boot ? '起動したあとの DOS・モニタの上で、' : 'このディスクは起動ディスクではありません。') + '中のプログラムを直接読み込んで始めます(RUN の代わり)。メモリの中身はそのままです。', objs.map((f, k) => ({ label: f.name, value: k + 1 })));
+        if (!r.value) return;
+        const f = objs[r.value - 1];
+        mz.runFile(f.name, mz.readDiskFile(i, f), f.load, f.exec, 'disk');
+        canvas.focus();
+      });
+      const wp = btn(dk && dk.wp ? '書き込み禁止中' : '書き込み可', () => { if (dk) { dk.wp = !dk.wp; showDrives(); } }, !dk);
+      if (dk && dk.wp) wp.classList.add('on');
+      btn('保存', () => { const b = dk ? dk.toD88() : d.bytes; download(d.name.replace(/\.\w+$/, '') + '.d88', b); }, !d);
+      btn('元に戻す', async () => { await Store.del('disk:' + d.key); d.bytes = d.orig; d.saved = false; if (mz) mz.fdc.insert(i, d.bytes, d.name); showDrives(); }, !d || !d.saved);
+      box.appendChild(row);
+    });
+  }
+  function showTape() {
+    const t = mz && mz.tape;
+    $('tapeName').innerHTML = media.tape.length ? media.tape.map(x => '<b>' + esc(x.name) + '</b>').join(' + ') : (t && t.inserted ? '空のテープ' : 'なし');
+    const st = $('tapeState'); const s = t ? (t.playing ? (t.recording ? 'rec' : 'play') : 'stop') : 'stop';
+    st.className = 'state ' + s; st.textContent = { stop: '止', play: '再生', rec: '録音' }[s];
+    showTapePos();
+  }
+  function showTapePos() {
+    const t = mz && mz.tape; if (!t) return;
+    const pos = t.now(mz.cpu.t) / window.MZ.CPU_HZ, tot = t.track ? t.track.total / window.MZ.CPU_HZ : 0;
+    $('tapeState').title = Math.floor(pos) + ' / ' + Math.floor(tot) + ' 秒';
+  }
+  function showRoms() {
+    $('iplName').textContent = media.ipl ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
+    $('fontName').textContent = media.font ? '読み込み済み' : 'なし(プレイヤーの文字)';
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function pick(f, accept) {
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (accept) i.accept = accept;
+    i.addEventListener('change', () => { if (i.files.length) f([...i.files]); }); i.click();
+  }
+
+  // ---- buttons ----
+  $('model').value = set.model; $('monitor').value = set.monitor;
+  $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('vwait').checked = set.vwait;
+  $('screenWrap').classList.toggle('dots', set.dots);
+  $('vol').value = Math.round(set.vol * 100);
+  $('model').addEventListener('change', e => { set.model = e.target.value; saveSet(); if (running) powerOn(); });
+  $('monitor').addEventListener('change', e => { set.monitor = e.target.value; saveSet(); draw(); });
+  $('arrowNum').addEventListener('change', e => { set.arrowNum = e.target.checked; saveSet(); syncKeys(); const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); });
+  $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
+  $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
+  $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
+  $('power').addEventListener('click', () => start());
+  $('iplreset').addEventListener('click', () => { if (mz && running) { mz.iplReset(); canvas.focus(); } else start(); });
+  $('fast').addEventListener('click', () => { speed = speed === 1 ? 4 : 1; $('fast').classList.toggle('on', speed !== 1); });
+  function soundLabel() { $('sound').textContent = set.sound ? '音 あり' : '音 なし'; $('sound').classList.toggle('on', set.sound); }
+  $('sound').addEventListener('click', () => { set.sound = !set.sound; saveSet(); if (set.sound) audio.start(); soundLabel(); });
+  $('vol').addEventListener('input', e => { set.vol = e.target.value / 100; audio.setVolume(set.vol); saveSet(); });
+  soundLabel();
+  $('file').addEventListener('change', e => { openFiles([...e.target.files]); e.target.value = ''; });
+  $('tapeIn').addEventListener('click', () => pick(fs => openFiles(fs, { kind: 'tape' })));
+  $('tapeBlank').addEventListener('click', () => { media.tape = []; if (mz) mz.tape.blank(); saveSession(); showTape(); });
+  $('tapeRew').addEventListener('click', () => { if (mz) { mz.tape.stop(mz.cpu.t); mz.tape.rewind(); } showTape(); });
+  $('tapeOut').addEventListener('click', () => { media.tape = []; if (mz) mz.tape.eject(); saveSession(); showTape(); });
+  $('tapeSave').addEventListener('click', () => {
+    if (!mz || !mz.tape.saved.length) return;
+    let n = 0; for (const m of mz.tape.saved) n += m.length;
+    const all = new Uint8Array(n); let p = 0; for (const m of mz.tape.saved) { all.set(m, p); p += m.length; }
+    download('saved.mzt', all);
+  });
+  $('iplFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b)); e.target.value = ''; });
+  $('fontFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('font', f.name, b)); e.target.value = ''; });
+  $('iplDel').addEventListener('click', () => { media.ipl = null; Store.del('rom:ipl'); showRoms(); });
+  $('fontDel').addEventListener('click', () => { media.font = null; Store.del('rom:font'); showRoms(); draw(); });
+  // the demo disks (the author's own games, in demo/)
+  document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', async () => {
+    try {
+      const r = await fetch(b.dataset.demo); if (!r.ok) throw new Error(r.status);
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (set.model !== b.dataset.model) { set.model = b.dataset.model; $('model').value = set.model; saveSet(); }
+      for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+      media.tape = []; if (mz) mz.tape.eject(); showTape();
+      await insertDisk(0, b.dataset.name, bytes, true);
+      if (running) powerOn(); else start();
+    } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
+  }));
+  // drag and drop anywhere
+  let dragN = 0;
+  window.addEventListener('dragenter', e => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging'); } });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) openFiles([...e.dataTransfer.files]); });
+
+  // ---- start: the first click or key (browsers play sound only after one) ----
+  let after = null;
+  function start(then) {
+    if (running) { powerOn(); if (then) then(); return; }
+    after = then || null;
+    showMsg('<div class="go"><b>▶ クリックで始める</b><span>(どのキーでも始まります)</span></div>');
+  }
+  function go(e) {
+    if (running || msg.hidden) return;
+    if (e.type === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    if (e.target.closest && e.target.closest('button, select, input, label, #dlg') && e.target !== canvas) return;
+    e.preventDefault();
+    if (set.sound) audio.start();
+    showMsg(''); powerOn();
+    if (after) { after(); after = null; }
+  }
+  window.addEventListener('pointerdown', go, true); window.addEventListener('keydown', go, true);
+
+  // ---- open: the ROMs and what was in the drives last time ----
+  (async function () {
+    const ipl = await Store.get('rom:ipl'), fnt = await Store.get('rom:font');
+    if (ipl) media.ipl = new Uint8Array(ipl.bytes);
+    if (fnt) media.font = new Uint8Array(fnt.bytes);
+    const s = await Store.get('session');
+    if (s) {
+      for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
+      if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
+    }
+    showRoms(); showDrives(); showTape(); fit();
+    start();
+  })();
+})();
