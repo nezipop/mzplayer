@@ -200,7 +200,7 @@
     const side = document.createElement('div'); side.className = 'side';
     side.appendChild(line([['SPACE', 'SPACE', 2], 'CR']));
     side.appendChild(line(['1', '2', '3', '4', '5']));
-    side.appendChild(line(['Y', 'N', ['BREAK', 'BREAK', 2]]));
+    side.appendChild(line(['Z', 'X', ['BREAK', 'BREAK', 2]]));
     pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
     // all the keys
     const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
