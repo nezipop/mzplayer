@@ -127,7 +127,12 @@
     controls(old, v, t) {
       const rose = ~old & v;
       if (rose & 0x0D) this.endWind(t);
-      if (rose & 0x08) this.stop(t);
+      if (rose & 0x08) {
+        // STOP wins: when the lines come back together (the 8255 mode word set port A to 0, then a program writes FFh),
+        //   every button "rises" at once; the deck must not start (XEVIOUS did that at start-up and ran with the tape
+        //   playing, so the page fast-forwarded it 20 times)
+        this.stop(t); return;
+      }
       // REW winds back until STOP or PLAY (BASIC SB-5520 rewinds a little after LOAD, so the next LOAD starts in the gap
       //   before the next file); with no STOP it goes to the start (the IPL ROM after loading)
       if (rose & 0x01) { this.stop(t); this.winding = true; this.windSince = t; this.changed(); }
