@@ -1,0 +1,265 @@
+// tape.js -- the MZ-80B / MZ-2000 cassette deck (data recorder).
+//   The tape is made from MZT files (128-byte header + body; several files one after another), as the pulses
+//   BASIC writes (MZ-1Z001's SAVE, see MZPLAYER_START.md):
+//     1 bit = high then low.  0 = short (667 + 660 T), 1 = long (1332 + 1330 T).
+//     header: 10000 short, 40 long, 40 short, 1 long, [128 bytes, checksum (2 bytes, high first), 1 long], 256 short, [the same again]
+//     body:   11000 short, 20 long, 20 short, 1 long, [body, checksum, 1 long], 256 short, [the same again]
+//     1 byte = 1 long (start) + 8 bits from the top.  checksum = the number of 1 bits.
+//   8255 port A (E0h): bit 3 STOP, bit 2 PLAY, bit 1 FF, bit 0 REW (pulses; the deck acts on the rising edge).  port C (E2h): bit 7 WDATA, bit 6 REC (low).
+//   8255 port B (E1h): bit 6 RDATA, bit 5 = 0 a tape is in, bit 4 = 0 it can be written, bit 3 = 0 at the end.
+(function (g) {
+  'use strict';
+  const SH = 667, SL = 660, LH = 1332, LL = 1330;     // T states of the halves (measured on what BASIC writes)
+  const GAP_T = 4000000;                               // 1 s of silence between files
+
+  function parseMZT(buf) {
+    const d = new Uint8Array(buf), files = [];
+    let p = 0;
+    while (p + 128 <= d.length) {
+      const h = d.slice(p, p + 128), size = h[0x12] | (h[0x13] << 8);
+      const body = d.slice(p + 128, Math.min(d.length, p + 128 + size));
+      let name = ''; for (let i = 1; i < 18 && h[i] !== 0x0d; i++) name += String.fromCharCode(h[i]);
+      files.push({ header: h, body, name, attr: h[0], size, load: h[0x14] | (h[0x15] << 8), exec: h[0x16] | (h[0x17] << 8) });
+      p += 128 + size;
+      if (size === 0) break;
+    }
+    return files;
+  }
+  function makeMZT(files) {
+    let n = 0; for (const f of files) n += 128 + f.body.length;
+    const out = new Uint8Array(n); let p = 0;
+    for (const f of files) { out.set(f.header, p); out.set(f.body, p + 128); p += 128 + f.body.length; }
+    return out;
+  }
+
+  // the tape as a list of pulses: kind 0 short, 1 long, 2 silence (len T)
+  class Track {
+    constructor() { this.k = []; this.len = []; this.total = 0; this.fileAt = []; }
+    pulse(bit, n) { for (let i = 0; i < (n || 1); i++) { this.k.push(bit); this.len.push(bit ? LH + LL : SH + SL); this.total += bit ? LH + LL : SH + SL; } }
+    gap(t) { this.k.push(2); this.len.push(t); this.total += t; }
+    byte(v) { this.pulse(1); for (let b = 7; b >= 0; b--) this.pulse((v >> b) & 1); }
+    block(data) {
+      let ones = 0; for (const v of data) { let x = v; while (x) { ones += x & 1; x >>= 1; } }
+      for (const v of data) this.byte(v);
+      this.byte((ones >> 8) & 0xff); this.byte(ones & 0xff); this.pulse(1);
+    }
+    file(f) {
+      this.fileAt.push(this.total);
+      this.pulse(0, 10000); this.pulse(1, 40); this.pulse(0, 40); this.pulse(1);
+      this.block(f.header); this.pulse(0, 256); this.block(f.header);
+      this.pulse(0, 11000); this.pulse(1, 20); this.pulse(0, 20); this.pulse(1);
+      this.block(f.body); this.pulse(0, 256); this.block(f.body);
+      this.gap(GAP_T);
+    }
+  }
+
+  const REW_SPEED = 8;     // rewinding is this many times faster than playing
+  class Tape {
+    constructor() {
+      this.files = [];
+      this.track = null;
+      this.pos = 0;          // tape time (T states of motor running) at the head
+      this.playing = false; this.since = 0;   // motor on since CPU time
+      this.idx = 0; this.idxStart = 0;        // the pulse under the head, and the tape time it starts
+      this.writable = true;
+      this.recording = false; this.recEdges = []; this.recLevel = 0;
+      this.onchange = null;  // (state) for the screen of the player
+      this.inserted = false; // a cassette is in the deck (it may be blank)
+      this.saved = [];       // files the programs wrote (MZT bytes), newest last
+      this.onsave = null;
+    }
+    load(buf, append) {
+      const f = parseMZT(buf);
+      if (!append) this.files = [];
+      this.files.push(...f);
+      this.build(); this.inserted = true;
+      if (!append) this.rewind();
+      return f;
+    }
+    build() { const t = new Track(); for (const f of this.files) t.file(f); this.track = t; }
+    loaded() { return this.files.length > 0; }
+    blank() { this.files = []; this.track = null; this.inserted = true; this.rewind(); }
+    eject() { this.files = []; this.track = null; this.inserted = false; this.rewind(); this.playing = false; }
+    rewind() { this.pos = 0; this.idx = 0; this.idxStart = 0; this.winding = false; }
+    // the end of rewinding: the head is back by the time it wound (REW_SPEED times the play speed)
+    endWind(t) {
+      if (!this.winding) return;
+      this.winding = false;
+      this.pos = Math.max(0, this.pos - (t - this.windSince) * REW_SPEED);
+      this.idx = 0; this.idxStart = 0;
+    }
+    // the tape time now
+    now(t) { return this.playing ? this.pos + (t - this.since) : this.pos; }
+    seek(tt) {
+      const tr = this.track; if (!tr) return;
+      if (tt < this.idxStart) { this.idx = 0; this.idxStart = 0; }
+      while (this.idx < tr.k.length && this.idxStart + tr.len[this.idx] <= tt) { this.idxStart += tr.len[this.idx]; this.idx++; }
+    }
+    level(t) {
+      if (!this.playing || !this.track || this.recording) return 0;
+      const tt = this.now(t);
+      this.seek(tt);
+      const tr = this.track;
+      if (this.idx >= tr.k.length) { this.stop(t); return 0; }
+      const k = tr.k[this.idx], off = tt - this.idxStart;
+      if (k === 2) return 0;
+      return off < (k ? LH : SH) ? 1 : 0;
+    }
+    atEnd(t) { return !this.track || this.now(t) >= this.track.total; }
+    portB(t) {
+      if (!this.inserted) return 0x38;   // no cassette: not ready, not writable, not at the end
+      let v = 0;
+      if (this.level(t)) v |= 0x40;
+      if (!this.inserted) v |= 0x20;
+      if (!this.writable || !this.inserted) v |= 0x10;
+      if (!this.atEnd(t)) v |= 0x08;
+      return v;
+    }
+    play(t) { if (!this.inserted) return; if (!this.playing) { this.playing = true; this.since = t; this.changed(); } }
+    stop(t) {
+      if (this.playing) { this.pos = this.now(t); this.playing = false; }
+      if (this.recording) this.endRecording();
+      this.changed();
+    }
+    changed() { if (this.onchange) this.onchange(this.playing ? (this.recording ? 'rec' : 'play') : 'stop'); }
+    // port A changed.  The deck acts when a control line goes from 0 to 1: the MZ-2000 makes low pulses (FFh -> FBh -> FFh),
+    //   the MZ-80B high pulses from its resting value 12h (12h -> 1Ah).  FF (bit 1) is not acted on (it rests at 1 on the MZ-80B).
+    controls(old, v, t) {
+      const rose = ~old & v;
+      if (rose & 0x0D) this.endWind(t);
+      if (rose & 0x08) this.stop(t);
+      // REW winds back until STOP or PLAY (BASIC SB-5520 rewinds a little after LOAD, so the next LOAD starts in the gap
+      //   before the next file); with no STOP it goes to the start (the IPL ROM after loading)
+      if (rose & 0x01) { this.stop(t); this.winding = true; this.windSince = t; this.changed(); }
+      if (rose & 0x04) {
+        if (this.recArmed && !this.recording) { this.recording = true; this.recEdges = []; this.recStart = t; }
+        this.play(t);
+      }
+    }
+    setRec(armed) { this.recArmed = armed; }   // port C bit 6 low = REC
+    writeBit(level, t) { if (this.recording && this.playing) this.recEdges.push(t, level ? 1 : 0); }
+    // decode what was written: pulses -> bits -> blocks -> MZT
+    endRecording() {
+      this.recording = false;
+      const e = this.recEdges; this.recEdges = [];
+      const bits = [];
+      for (let i = 0; i + 2 < e.length; i += 2) {
+        if (e[i + 1] !== 1) continue;
+        // a rising edge at e[i]; the high lasts until the next edge
+        const hi = e[i + 2] - e[i];
+        bits.push(hi > 1000 ? 1 : 0);
+      }
+      const s = bits.join(''), blocks = [];
+      let p = 0;
+      for (;;) {
+        const j = s.indexOf('1'.repeat(20) + '0'.repeat(20), p);
+        if (j < 0) break;
+        let k = j + 20; while (k < s.length && s[k] === '0') k++;
+        k++;
+        const data = [];
+        while (k + 9 <= s.length && s[k] === '1') { data.push(parseInt(s.slice(k + 1, k + 9), 2)); k += 9; }
+        blocks.push(data); p = k;
+      }
+      // header, its copy, body, its copy ...
+      const out = [];
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        if (b.length === 130 || b.length === 131) {   // (+1: the closing long and the zeros after it read as a 00h)
+          const h = new Uint8Array(b.slice(0, 128)), size = h[0x12] | (h[0x13] << 8);
+          const nb = blocks.slice(i + 1).find(x => x.length === size + 2 || x.length === size + 3);
+          if (nb) { out.push({ header: h, body: new Uint8Array(nb.slice(0, size)) }); }
+        }
+      }
+      for (const f of out) { const m = makeMZT([f]); this.saved.push(m); if (this.onsave) this.onsave(m, f); }
+    }
+    // a file the IPL can start as it is: read to 0000h and started at 0000h, and short enough
+    static iplStyle(f) { return (f.load === 0x0000 || f.load === 0x8000) && f.exec === 0x0000 && f.body.length <= 0x7FE0; }
+    // the file on this tape whose header is h (128 bytes, as the IPL read it)
+    fileForHeader(h) {
+      if (h[0] !== 1 || String.fromCharCode(h[1], h[2], h[3], h[4], h[5]) === 'IPLPR') return null;
+      return this.files.find(f => f.header && f.header.every((b, i) => i >= 0x40 || b === h[i])) || null;
+    }
+    // what the IPL does when it starts from the tape (without the ROM)
+    iplBoot(mz) {
+      const tr = this.track;
+      let i = 0;
+      // the next file from where the head is
+      while (i < tr.fileAt.length && tr.fileAt[i] + 1 < this.pos) i++;
+      const f = this.files[i];
+      if (!f) { mz.message(0, 'Loading error'); return false; }
+      mz.ram.set(f.header, 0x4F00);                // CF00h in the IPL map
+      if (f.attr !== 1) { mz.message(0, 'File mode error'); return false; }
+      mz.message(0, 'IPL is loading');
+      this.rewind();                               // the IPL rewinds the tape after loading (REW)
+      mz.bootName = f.name;
+      // The real IPL always reads to 8000h (IPL map) and starts at 0000h; it ignores the load / start addresses.
+      // Some MZT files are not made for that: their header says another place (DOOR DOOR: 7000h, start B000h), or the body
+      // is longer than the IPL can read (UNDERGROUND CITY: 46592 bytes).  Those are put where the header says, in the
+      // normal map, and started at the header's start address (what emulators do with such files).
+      if (Tape.iplStyle(f)) {
+        for (let k = 0; k < f.body.length; k++) mz.ram[k] = f.body[k];
+        mz.bootInfo = { size: f.size, load: f.load, exe: f.exec, from: 'tape' };
+        mz.outp(0xE3, 0x03);
+      } else {
+        mz.runFile(f.name, f.body, f.load, f.exec, 'tape');
+      }
+      return true;
+    }
+  }
+  // a recording of a cassette (.wav, PCM 8 / 16 bit, any rate) -> MZT bytes (null if nothing could be read).
+  //   Pulse lengths are measured edge to edge (both polarities are tried); the short / long threshold comes from the
+  //   recording itself, so a tape that ran a little fast or slow is read too.  Blocks with a bad checksum are skipped
+  //   (BASIC writes each block twice, the second copy is used then).
+  function parseWAV(buf) {
+    const d = new Uint8Array(buf), dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    const str = (o, n) => String.fromCharCode.apply(null, d.subarray(o, o + n));
+    if (d.length < 44 || str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return null;
+    let o = 12, ch = 1, bits = 8, rate = 0, data = null;
+    while (o + 8 <= d.length) {
+      const id = str(o, 4), n = dv.getUint32(o + 4, true);
+      if (id === 'fmt ') { ch = dv.getUint16(o + 10, true); rate = dv.getUint32(o + 12, true); bits = dv.getUint16(o + 22, true); }
+      else if (id === 'data') data = [o + 8, Math.min(n, d.length - o - 8)];
+      o += 8 + n + (n & 1);
+    }
+    if (!data || !rate || (bits !== 8 && bits !== 16)) return null;
+    const step = ch * bits / 8, ns = Math.floor(data[1] / step), smp = new Int16Array(ns);
+    for (let i = 0, q = data[0]; i < ns; i++, q += step) smp[i] = bits === 8 ? d[q] - 128 : dv.getInt16(q, true);
+    let best = null;
+    for (const pol of [1, -1]) {
+      const per = [];
+      let last = -1;
+      for (let i = 1; i < ns; i++) if ((pol > 0) ? (smp[i - 1] < 0 && smp[i] >= 0) : (smp[i - 1] >= 0 && smp[i] < 0)) { if (last >= 0) per.push(i - last); last = i; }
+      // the most common short period (under 0.5 ms), long ones are about twice that
+      const hist = new Map(); for (const p of per) if (p < rate / 2000) hist.set(p, (hist.get(p) || 0) + 1);
+      let sp = 0, sc = 0; for (const [k, c] of hist) if (c > sc) { sc = c; sp = k; }
+      if (!sp) continue;
+      const th = sp * 1.5;
+      let b = ''; for (const p of per) b += p > th ? '1' : '0';
+      const files = decodeBits(b);
+      if (!best || files.length > best.length) best = files;
+    }
+    return best && best.length ? makeMZT(best) : null;
+  }
+  function decodeBits(b) {
+    const files = [], re = /1{15,}0{15,}1/g;
+    const read = (p, n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++, p += 9) { if (p + 9 > b.length || b[p] !== '1') return null; out[i] = parseInt(b.substr(p + 1, 8), 2); } return out; };
+    const ones = (a, n) => { let c = 0; for (let i = 0; i < n; i++) for (let v = a[i]; v; v &= v - 1) c++; return c; };
+    let hdr = null, got = true, m;
+    while ((m = re.exec(b))) {
+      const longs = m[0].indexOf('0'), end = m.index + m[0].length;
+      // the data start after the 1 long that ends the mark; some recordings (MZ-80K style: no extra long) start at that long
+      const try2 = (n, ok) => { for (const p of [end, end - 1]) { const x = read(p, n); if (x && ok(x)) return x; } return null; };
+      if (longs >= 30) {                                   // header block
+        const h = try2(130, h => ((h[128] << 8) | h[129]) === ones(h, 128));
+        if (h && (got || !hdr || h.some((v, i) => i < 128 && v !== hdr[i]))) { hdr = h.slice(0, 128); got = false; }
+      } else if (hdr && !got) {                            // body block
+        const size = hdr[0x12] | (hdr[0x13] << 8), x = try2(size + 2, x => ((x[size] << 8) | x[size + 1]) === ones(x, size));
+        if (x) { files.push({ header: hdr, body: x.slice(0, size) }); got = true; }
+      }
+    }
+    return files;
+  }
+  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV;
+  g.Tape = Tape;
+  if (typeof module !== 'undefined' && module.exports) module.exports = { Tape };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
