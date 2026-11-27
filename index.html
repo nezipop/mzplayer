@@ -34,6 +34,10 @@
   .row .name b { color: var(--ink); font-weight: 500; }
   .row .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .row .acts button { padding: 4px 8px; font-size: 13px; }
+  @media (max-width: 600px) {   /* phones: the name on one line, the buttons under it */
+    .row { grid-template-columns: 70px 1fr; }
+    .row .acts { grid-column: 1 / -1; justify-content: flex-start; }
+  }
   .state { display: inline-block; min-width: 3.5em; text-align: center; border-radius: 4px; padding: 0 6px; background: #2a2f37; font-size: 12px; }
   .state.play { background: #2f6e9a; } .state.rec { background: #9a2f2f; }
   #drop { position: fixed; inset: 0; background: rgba(40,80,140,.35); border: 4px dashed #8ab4ff; display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 10; }
@@ -172,15 +176,15 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js"></script>
-<script src="js/fdc.js"></script>
-<script src="js/pit8253.js"></script>
-<script src="js/tape.js"></script>
-<script src="js/mz.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/font16.js"></script>
-<script src="js/keymap.js"></script>
-<script src="js/store.js"></script>
-<script src="js/ui.js"></script>
+<script src="js/z80.js?v=202611272324"></script>
+<script src="js/fdc.js?v=202611272324"></script>
+<script src="js/pit8253.js?v=202611272324"></script>
+<script src="js/tape.js?v=202611272324"></script>
+<script src="js/mz.js?v=202611272324"></script>
+<script src="js/audio.js?v=202611272324"></script>
+<script src="js/font16.js?v=202611272324"></script>
+<script src="js/keymap.js?v=202611272324"></script>
+<script src="js/store.js?v=202611272324"></script>
+<script src="js/ui.js?v=202611272324"></script>
 </body>
 </html>
