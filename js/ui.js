@@ -19,7 +19,11 @@
   const media = { drives: [null, null, null, null], tape: [], ipl: null, font: null };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false;
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
-  const LEAD = 0.09;
+  window.mzAudio = audio;   // for looking inside from the console
+  // how far the sound is made ahead of what is heard (seconds).  The picture shows the newest state, so the sound comes
+  //   this much later than the picture: keep it short, and grow it only when the sound runs dry (a slow device)
+  const LEAD_MIN = 0.035, LEAD_MAX = 0.15;
+  let lead = LEAD_MIN, lastUnder = 0, calmSince = 0;
 
   // ---- the machine ----
   function build() {
@@ -86,7 +90,9 @@
     try {
       if (soundNow()) {
         if (!synced) { audio.resync(mz.cpu.t); synced = true; }
-        const need = Math.min(audio.rate * LEAD - audio.queued, audio.rate * 0.1);
+        if (audio.under > lastUnder) { lead = Math.min(LEAD_MAX, lead + 0.01); lastUnder = audio.under; calmSince = now; }
+        else if (now - calmSince > 5000 && lead > LEAD_MIN) { lead = Math.max(LEAD_MIN, lead - 0.005); calmSince = now; }
+        const need = Math.min(audio.rate * lead - audio.queued, audio.rate * 0.1);
         if (need > 0) { mz.run(need * window.MZ.CPU_HZ / audio.rate); audio.flush(mz.cpu.t); }
       } else {
         if (synced) { audio.stop(); synced = false; }
