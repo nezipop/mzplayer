@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>MZ-80B / MZ-2000 / MZ-2200 プレイヤー</title>
-<meta name="description" content="シャープ MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM・BASIC は手持ちのものを読み込む形。">
+<title>MZ-2K Player — MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</title>
+<meta name="description" content="MZ-2K Player: シャープ MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM・BASIC は手持ちのものを読み込む形。">
 <style>
   :root { --bg: #0e1013; --panel: #171a1f; --line: #2a2f37; --ink: #e8e8e8; --dim: #9aa3ad; --acc: #ffc94a; --on: #2f7d4f; }
   * { box-sizing: border-box; }
   body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
   header { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
+  header h1 small { font-size: 12px; font-weight: normal; opacity: .75; margin-left: .4em; display: inline-block; }
   header small { color: var(--dim); }
   main { max-width: 1060px; margin: 0 auto; padding: 0 12px 40px; }
   #screenWrap { position: relative; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -79,7 +80,7 @@
 </head>
 <body>
 <header>
-  <h1>MZ-80B / MZ-2000 / MZ-2200 プレイヤー</h1>
+  <h1>MZ-2K Player <small>MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</small></h1>
   <small>ディスク(D88・DSK)・テープ(MZT・録音の WAV)をブラウザで動かします。ROM と BASIC はお手持ちのものを読み込んでください</small>
 </header>
 <main>
@@ -175,19 +176,19 @@
       <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、左 Ctrl・左 Alt = GRPH、右 Ctrl・右 Alt・かな = カナ、CapsLock = SFT LOCK。テンキーはそのまま MZ のテンキー(* = 00)。</p>
     </details>
   </div>
-  <footer>© 2026 nezipop / プレイヤー: MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました</footer>
+  <footer>MZ-2K Player © 2026 nezipop / MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました</footer>
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611280002"></script>
-<script src="js/fdc.js?v=202611280002"></script>
-<script src="js/pit8253.js?v=202611280002"></script>
-<script src="js/tape.js?v=202611280002"></script>
-<script src="js/mz.js?v=202611280002"></script>
-<script src="js/audio.js?v=202611280002"></script>
-<script src="js/font16.js?v=202611280002"></script>
-<script src="js/keymap.js?v=202611280002"></script>
-<script src="js/store.js?v=202611280002"></script>
-<script src="js/ui.js?v=202611280002"></script>
+<script src="js/z80.js?v=202611281929"></script>
+<script src="js/fdc.js?v=202611281929"></script>
+<script src="js/pit8253.js?v=202611281929"></script>
+<script src="js/tape.js?v=202611281929"></script>
+<script src="js/mz.js?v=202611281929"></script>
+<script src="js/audio.js?v=202611281929"></script>
+<script src="js/font16.js?v=202611281929"></script>
+<script src="js/keymap.js?v=202611281929"></script>
+<script src="js/store.js?v=202611281929"></script>
+<script src="js/ui.js?v=202611281929"></script>
 </body>
 </html>
