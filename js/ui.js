@@ -287,6 +287,9 @@
         start(() => { mz.loadSnapshot(bytes, at); });
       }
     }
+    // BASIC and a BASIC program chosen together: BASIC first, whatever order the browser gave them in
+    const isProg = t => { const f = Tape.parseMZT(t.bytes)[0]; return f && f.attr === 2 ? 1 : 0; };
+    tapes.sort((x, y) => isProg(x) - isProg(y));
     if (tapes.length) insertTape(tapes, !!opt.append);
   }
   function freeDrive() { const i = media.drives.findIndex(d => !d); return i < 0 ? 0 : i; }
@@ -304,6 +307,12 @@
     media.tape.push(...list);
     if (mz) { mz.tape.load(list[0].bytes, append); for (let k = 1; k < list.length; k++) mz.tape.load(list[k].bytes, true); }
     saveSession(); showTape();
+    // a tape that starts with a BASIC program (mode 2) cannot be started by the IPL ("File mode error"): say what to do
+    const first = media.tape.length ? Tape.parseMZT(media.tape[0].bytes)[0] : null;
+    if (first && first.attr === 2)
+      ask('「' + first.name.trim() + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' +
+        'お手持ちの BASIC の MZT(MZ-2000 / MZ-2200 なら MZ-1Z001 など、MZ-80B なら SB-5510 など)を先に入れて起動し、Ready が出てから' +
+        'このテープを入れて LOAD・RUN と打ってください。BASIC とこのテープを一度に選ぶと、1 本のテープとしてつながります(BASIC が先)。', [{ label: 'OK', value: 1 }]);
   }
   async function setRom(kind, name, bytes) {
     media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });
