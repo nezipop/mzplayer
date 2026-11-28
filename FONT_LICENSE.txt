@@ -1,4 +1,4 @@
-js/font16.js — the 16 x 16 letters of the MZ-80B / MZ-2000 / MZ-2200 player
+js/font16.js — the 16 x 16 letters of MZ-2K Player (MZ-80B / MZ-2000 / MZ-2200 browser player)
 (first made for the Liebel Senki Web version)
 
 Most letters were made by tools/mkfont16.py from GNU Unifont JP 15.1.01
