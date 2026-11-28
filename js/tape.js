@@ -11,11 +11,19 @@
   'use strict';
   const SH = 667, SL = 660, LH = 1332, LL = 1330;     // T states of the halves (measured on what BASIC writes)
   const GAP_T = 4000000;                               // 1 s of silence between files
+  const RAW_QUIET = 20000;                             // a half longer than 5 ms in a recording is silence
 
+  // MZT files one after another.  An .mtw is MZT files followed by a recording (RIFF WAVE) of the rest of the tape;
+  //   that recording is kept as it is (pulse by pulse), since such tapes go on in their own formats.
   function parseMZT(buf) {
     const d = new Uint8Array(buf), files = [];
     let p = 0;
     while (p + 128 <= d.length) {
+      if (d[p] === 0x52 && d[p + 1] === 0x49 && d[p + 2] === 0x46 && d[p + 3] === 0x46) {
+        const raw = wavPulses(d.subarray(p));
+        if (raw) files.push({ raw, name: '(録音)', size: 0, load: 0, exec: 0, attr: 0, body: new Uint8Array(0) });
+        break;
+      }
       const h = d.slice(p, p + 128), size = h[0x12] | (h[0x13] << 8);
       const body = d.slice(p + 128, Math.min(d.length, p + 128 + size));
       let name = ''; for (let i = 1; i < 18 && h[i] !== 0x0d; i++) name += String.fromCharCode(h[i]);
@@ -32,11 +40,19 @@
     return out;
   }
 
-  // the tape as a list of pulses: kind 0 short, 1 long, 2 silence (len T)
+  // the tape as a list of pulses: kind 0 short, 1 long, 2 silence (len T), 3 a pulse from a recording (high hi T, then low)
   class Track {
-    constructor() { this.k = []; this.len = []; this.total = 0; this.fileAt = []; }
-    pulse(bit, n) { for (let i = 0; i < (n || 1); i++) { this.k.push(bit); this.len.push(bit ? LH + LL : SH + SL); this.total += bit ? LH + LL : SH + SL; } }
-    gap(t) { this.k.push(2); this.len.push(t); this.total += t; }
+    constructor() { this.k = []; this.len = []; this.hi = []; this.total = 0; this.fileAt = []; this.fileEnd = []; }
+    pulse(bit, n) { for (let i = 0; i < (n || 1); i++) { this.k.push(bit); this.len.push(bit ? LH + LL : SH + SL); this.hi.push(0); this.total += bit ? LH + LL : SH + SL; } }
+    gap(t) { this.k.push(2); this.len.push(t); this.hi.push(0); this.total += t; }
+    raw(r) {
+      const n = r.hi.length;
+      for (let i = 0; i < n; i++) {
+        const h = r.hi[i], l = r.lo[i];
+        if (h > RAW_QUIET) this.gap(h + l);              // a long high is silence (the level is read as low)
+        else { this.k.push(3); this.len.push(h + l); this.hi.push(h); this.total += h + l; }
+      }
+    }
     byte(v) { this.pulse(1); for (let b = 7; b >= 0; b--) this.pulse((v >> b) & 1); }
     block(data) {
       let ones = 0; for (const v of data) { let x = v; while (x) { ones += x & 1; x >>= 1; } }
@@ -45,10 +61,12 @@
     }
     file(f) {
       this.fileAt.push(this.total);
+      if (f.raw) { this.raw(f.raw); this.fileEnd.push(this.total); return; }
       this.pulse(0, 10000); this.pulse(1, 40); this.pulse(0, 40); this.pulse(1);
       this.block(f.header); this.pulse(0, 256); this.block(f.header);
       this.pulse(0, 11000); this.pulse(1, 20); this.pulse(0, 20); this.pulse(1);
       this.block(f.body); this.pulse(0, 256); this.block(f.body);
+      this.fileEnd.push(this.total);
       this.gap(GAP_T);
     }
   }
@@ -103,6 +121,7 @@
       if (this.idx >= tr.k.length) { this.stop(t); return 0; }
       const k = tr.k[this.idx], off = tt - this.idxStart;
       if (k === 2) return 0;
+      if (k === 3) return off < tr.hi[this.idx] ? 1 : 0;
       return off < (k ? LH : SH) ? 1 : 0;
     }
     atEnd(t) { return !this.track || this.now(t) >= this.track.total; }
@@ -195,7 +214,11 @@
       mz.ram.set(f.header, 0x4F00);                // CF00h in the IPL map
       if (f.attr !== 1) { mz.message(0, 'File mode error'); return false; }
       mz.message(0, 'IPL is loading');
-      this.rewind();                               // the IPL rewinds the tape after loading (REW)
+      // The IPL rewinds the tape after loading (REW): the head is at the end of the file and starts winding back.  A program
+      //   that goes on reading the tape (its own loader, F2 GRAND PRIX) presses STOP / PLAY at once and goes on from
+      //   there; otherwise PLAY later finds the tape wound back to the start (endWind).
+      this.playing = false; this.pos = tr.fileEnd[i]; this.idx = 0; this.idxStart = 0;
+      this.winding = true; this.windSince = mz.cpu.t; this.changed();
       mz.bootName = f.name;
       // The real IPL always reads to 8000h (IPL map) and starts at 0000h; it ignores the load / start addresses.
       // Some MZT files are not made for that: their header says another place (DOOR DOOR: 7000h, start B000h), or the body
@@ -216,19 +239,8 @@
   //   recording itself, so a tape that ran a little fast or slow is read too.  Blocks with a bad checksum are skipped
   //   (BASIC writes each block twice, the second copy is used then).
   function parseWAV(buf) {
-    const d = new Uint8Array(buf), dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-    const str = (o, n) => String.fromCharCode.apply(null, d.subarray(o, o + n));
-    if (d.length < 44 || str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return null;
-    let o = 12, ch = 1, bits = 8, rate = 0, data = null;
-    while (o + 8 <= d.length) {
-      const id = str(o, 4), n = dv.getUint32(o + 4, true);
-      if (id === 'fmt ') { ch = dv.getUint16(o + 10, true); rate = dv.getUint32(o + 12, true); bits = dv.getUint16(o + 22, true); }
-      else if (id === 'data') data = [o + 8, Math.min(n, d.length - o - 8)];
-      o += 8 + n + (n & 1);
-    }
-    if (!data || !rate || (bits !== 8 && bits !== 16)) return null;
-    const step = ch * bits / 8, ns = Math.floor(data[1] / step), smp = new Int16Array(ns);
-    for (let i = 0, q = data[0]; i < ns; i++, q += step) smp[i] = bits === 8 ? d[q] - 128 : dv.getInt16(q, true);
+    const pcm = readPCM(buf); if (!pcm) return null;
+    const { smp, rate } = pcm, ns = smp.length;
     let best = null;
     for (const pol of [1, -1]) {
       const per = [];
@@ -244,6 +256,54 @@
       if (!best || files.length > best.length) best = files;
     }
     return best && best.length ? makeMZT(best) : null;
+  }
+  // a recording -> its pulses as they are: { hi, lo } (T states of the high and the low half of each pulse), or null.
+  //   The level is read with a little hysteresis (noise near the middle does not make pulses).  Which way up the
+  //   recording is, is found from the pulses themselves: a pulse is high then low of about the same length (short
+  //   or long), so the halves are paired both ways and the way where the pairs agree is taken.
+  function wavPulses(buf) {
+    const pcm = readPCM(buf); if (!pcm) return null;
+    const { smp, rate, full } = pcm, hy = full / 32;
+    const runs = []; let lv = smp[0] >= 0 ? 1 : 0, n = 0;
+    for (let i = 0; i < smp.length; i++) {
+      const v = smp[i], nl = lv ? (v < -hy ? 0 : 1) : (v > hy ? 1 : 0);
+      if (nl === lv) n++; else { runs.push(lv ? n : -n); lv = nl; n = 1; }
+    }
+    runs.push(lv ? n : -n);
+    if (runs.length < 100) return null;
+    const hist = new Map(); for (const r of runs) { const a = Math.abs(r); if (a < rate / 2000) hist.set(a, (hist.get(a) || 0) + 1); }
+    let sp = 0, sc = 0; for (const [k, c] of hist) if (c > sc) { sc = c; sp = k; }
+    const th = sp * 1.5;
+    let best = null;
+    for (const up of [1, -1]) {
+      let i = 0; while (i < runs.length && Math.sign(runs[i]) !== up) i++;
+      let bad = 0; const hi = [], lo = [];
+      for (; i + 1 < runs.length; i += 2) {
+        const a = Math.abs(runs[i]), b = Math.abs(runs[i + 1]);
+        if (a < rate / 1000 && b < rate / 1000 && (a > th) !== (b > th)) bad++;
+        hi.push(a); lo.push(b);
+      }
+      if (!best || bad < best.bad) best = { bad, hi, lo };
+    }
+    const k = 4000000 / rate, n2 = best.hi.length, hi = new Int32Array(n2), lo = new Int32Array(n2);
+    for (let i = 0; i < n2; i++) { hi[i] = Math.round(best.hi[i] * k); lo[i] = Math.round(best.lo[i] * k); }
+    return { hi, lo };
+  }
+  function readPCM(buf) {
+    const d = new Uint8Array(buf), dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    const str = (o, n) => String.fromCharCode.apply(null, d.subarray(o, o + n));
+    if (d.length < 44 || str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return null;
+    let o = 12, ch = 1, bits = 8, rate = 0, data = null;
+    while (o + 8 <= d.length) {
+      const id = str(o, 4), n = dv.getUint32(o + 4, true);
+      if (id === 'fmt ') { ch = dv.getUint16(o + 10, true); rate = dv.getUint32(o + 12, true); bits = dv.getUint16(o + 22, true); }
+      else if (id === 'data') data = [o + 8, Math.min(n, d.length - o - 8)];
+      o += 8 + n + (n & 1);
+    }
+    if (!data || !rate || (bits !== 8 && bits !== 16)) return null;
+    const step = ch * bits / 8, ns = Math.floor(data[1] / step), smp = new Int16Array(ns);
+    for (let i = 0, q = data[0]; i < ns; i++, q += step) smp[i] = bits === 8 ? d[q] - 128 : dv.getInt16(q, true);
+    return { smp, rate, full: bits === 8 ? 128 : 32768 };
   }
   function decodeBits(b) {
     const files = [], re = /1{15,}0{15,}1/g;
@@ -264,7 +324,7 @@
     }
     return files;
   }
-  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV;
+  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV; Tape.wavPulses = wavPulses;
   g.Tape = Tape;
   if (typeof module !== 'undefined' && module.exports) module.exports = { Tape };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
