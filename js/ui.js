@@ -112,6 +112,7 @@
     } catch (e) {
       running = false; looping = false; showMsg('止まりました: ' + e.message); return;
     }
+    if (keyPending) syncKeys();   // English keyboard: a key waiting for its SHIFT (SHIFT_LEAD)
     if (mz.dirty) draw();
     if (mz.tape.playing) showTapePos();
     if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); }
@@ -121,18 +122,27 @@
 
   // ---- keys ----
   const held = new Set(), osk = new Set();
-  const charHeld = new Map();   // English keyboard: PC key code -> [row, bit, SHIFT needed] (the character typed, KEYS.CHAR)
+  const charHeld = new Map();   // English keyboard: PC key code -> { c: [row, bit, SHIFT needed] (the character typed, KEYS.CHAR), at: T }
+  // English keyboard (2026-11-30): when the MZ's SHIFT must change for the character, change SHIFT first and press the key
+  //   SHIFT_LEAD later; when the key is let go, keep that SHIFT for SHIFT_LEAD more.  Changing both at once could land
+  //   between BASIC's read of the SHIFT row and its read of the key's row, and BASIC then took the key with the wrong
+  //   SHIFT ('_' became '0', ':' became '*'; test/kb_race.js).  The times are the MZ's own (cpu.t), so x N speeds keep it.
+  const SHIFT_LEAD = 0.02 * window.MZ.CPU_HZ;
+  let shiftHold = null, keyPending = false;   // shiftHold = { want, until } after a character key is let go
   function syncKeys() {
     if (!mz) return;
+    const t = mz.cpu.t;
     mz.keys.fill(0);
-    let shiftWant = null;
+    let shiftWant = null, pending = false;
     for (const code of held) {
-      const c = charHeld.get(code);
-      if (c) { mz.keys[c[0]] |= 1 << c[1]; shiftWant = c[2]; continue; }
+      const h = charHeld.get(code);
+      if (h) { shiftWant = h.c[2]; if (t - h.at >= SHIFT_LEAD) mz.keys[h.c[0]] |= 1 << h.c[1]; else pending = true; continue; }
       const k = KEYS.lookup(code, set.arrowNum); if (k) mz.keys[k[0]] |= 1 << k[1];
     }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+    if (shiftWant === null && shiftHold) { if (t < shiftHold.until) { shiftWant = shiftHold.want; pending = true; } else shiftHold = null; }
     if (shiftWant !== null) { if (shiftWant) mz.keys[11] |= 4; else mz.keys[11] &= ~4; }   // the symbol's own SHIFT, whatever the PC's SHIFT is
+    keyPending = pending;
   }
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
   window.addEventListener('keydown', e => {
@@ -147,14 +157,23 @@
     if (set.kb === 'us' && KEYS.US_CHAR_CODES.has(e.code)) {   // English keyboard: by the character typed
       e.preventDefault();
       const c = KEYS.CHAR[e.key];
-      if (c && !held.has(e.code)) { charHeld.set(e.code, c); held.delete(e.code); held.add(e.code); syncKeys(); }
+      if (c && !held.has(e.code)) {
+        const t = mz ? mz.cpu.t : 0, shiftNow = mz ? !!(mz.keys[11] & 4) : c[2];
+        charHeld.set(e.code, { c, at: shiftNow === c[2] ? -Infinity : t });   // SHIFT already right: press the key at once
+        held.delete(e.code); held.add(e.code); syncKeys();
+      }
       return;
     }
     if (!KEYS.lookup(e.code, set.arrowNum)) return;
     e.preventDefault(); held.add(e.code); syncKeys();
   });
-  window.addEventListener('keyup', e => { if (held.delete(e.code)) { charHeld.delete(e.code); e.preventDefault(); syncKeys(); } });
-  window.addEventListener('blur', () => { held.clear(); charHeld.clear(); syncKeys(); });
+  window.addEventListener('keyup', e => {
+    if (!held.delete(e.code)) return;
+    const h = charHeld.get(e.code);
+    if (h) { charHeld.delete(e.code); if (mz) shiftHold = { want: h.c[2], until: mz.cpu.t + SHIFT_LEAD }; }
+    e.preventDefault(); syncKeys();
+  });
+  window.addEventListener('blur', () => { held.clear(); charHeld.clear(); shiftHold = null; syncKeys(); });
 
   // ---- the screen keyboard (phones) ----
   //   "ゲーム": a direction pad (arrows, or the ten-key 8 2 4 6 when that setting is on; slide the finger to change
