@@ -11,7 +11,7 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, tapeFast: true, dots: false, vwait: true, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
@@ -120,11 +120,18 @@
 
   // ---- keys ----
   const held = new Set(), osk = new Set();
+  const charHeld = new Map();   // English keyboard: PC key code -> [row, bit, SHIFT needed] (the character typed, KEYS.CHAR)
   function syncKeys() {
     if (!mz) return;
     mz.keys.fill(0);
-    for (const code of held) { const k = KEYS.lookup(code, set.arrowNum); if (k) mz.keys[k[0]] |= 1 << k[1]; }
+    let shiftWant = null;
+    for (const code of held) {
+      const c = charHeld.get(code);
+      if (c) { mz.keys[c[0]] |= 1 << c[1]; shiftWant = c[2]; continue; }
+      const k = KEYS.lookup(code, set.arrowNum); if (k) mz.keys[k[0]] |= 1 << k[1];
+    }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+    if (shiftWant !== null) { if (shiftWant) mz.keys[11] |= 4; else mz.keys[11] &= ~4; }   // the symbol's own SHIFT, whatever the PC's SHIFT is
   }
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
   window.addEventListener('keydown', e => {
@@ -136,11 +143,17 @@
     }
     if (paused) return;   // paused: the MZ gets no keys
     if (typing(e) || e.metaKey || !$('dlg').hidden) return;
+    if (set.kb === 'us' && KEYS.US_CHAR_CODES.has(e.code)) {   // English keyboard: by the character typed
+      e.preventDefault();
+      const c = KEYS.CHAR[e.key];
+      if (c && !held.has(e.code)) { charHeld.set(e.code, c); held.delete(e.code); held.add(e.code); syncKeys(); }
+      return;
+    }
     if (!KEYS.lookup(e.code, set.arrowNum)) return;
     e.preventDefault(); held.add(e.code); syncKeys();
   });
-  window.addEventListener('keyup', e => { if (held.delete(e.code)) { e.preventDefault(); syncKeys(); } });
-  window.addEventListener('blur', () => { held.clear(); syncKeys(); });
+  window.addEventListener('keyup', e => { if (held.delete(e.code)) { charHeld.delete(e.code); e.preventDefault(); syncKeys(); } });
+  window.addEventListener('blur', () => { held.clear(); charHeld.clear(); syncKeys(); });
 
   // ---- the screen keyboard (phones) ----
   //   "ゲーム": a direction pad (arrows, or the ten-key 8 2 4 6 when that setting is on; slide the finger to change
@@ -244,14 +257,19 @@
   buildOsk();
   $('oskBtn').addEventListener('click', () => { const on = $('osk').classList.toggle('show'); $('oskBtn').classList.toggle('on', on); if (on) $('screenWrap').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
 
-  // the key table on the page
-  (function () {
+  // the key table on the page (Japanese keyboard: by position; English keyboard: the digits and symbols by the character)
+  function keyTable() {
     const rev = {};
-    for (const [code, rb] of Object.entries(KEYS.K)) { const n = KEYS.NAMES[rb[0]][rb[1]]; (rev[n] = rev[n] || []).push(code.replace(/^Key|^Digit/, '')); }
+    for (const [code, rb] of Object.entries(KEYS.K)) {
+      if (set.kb === 'us' && KEYS.US_CHAR_CODES.has(code)) continue;
+      const n = KEYS.NAMES[rb[0]][rb[1]]; (rev[n] = rev[n] || []).push(code.replace(/^Key|^Digit/, ''));
+    }
     let h = '';
     for (const n of Object.keys(rev)) h += '<tr><td>' + n + '</td><td>' + rev[n].join(', ') + '</td></tr>';
+    if (set.kb === 'us') h += '<tr><td>数字・記号</td><td>打った字のとおり(MZ の SHIFT は字に合わせて押す)</td></tr>';
     $('keyTable').innerHTML = h;
-  })();
+  }
+  keyTable();
 
   // ---- a small dialog in the page (prompt() is not allowed everywhere) ----
   //   ask(text, buttons [{label, value}], input default or null) -> Promise of { value, text } (value null = cancelled)
@@ -426,6 +444,7 @@
 
   // ---- buttons ----
   $('model').value = set.model; $('monitor').value = set.monitor;
+  $('kb').value = set.kb; $('kb').addEventListener('change', e => { set.kb = e.target.value; saveSet(); held.clear(); charHeld.clear(); syncKeys(); keyTable(); });
   $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);

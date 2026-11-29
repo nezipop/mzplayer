@@ -42,10 +42,25 @@
   ];
   // arrows -> ten-key 8 2 4 6 (many games move with the ten-key)
   const ARROW_NUM = { ArrowUp: [1, 2], ArrowDown: [2, 2], ArrowLeft: [2, 4], ArrowRight: [2, 6] };
+  // what the MZ makes, from MZ-1Z001's key table (2026-11-29): a character -> [row, bit, SHIFT needed].
+  //   Used for the English (US) keyboard: its digit and symbol keys send the MZ key that makes the character typed,
+  //   with the MZ's SHIFT set as that character needs (the letters still go by position, A = A, SHIFT+A = a, as on the MZ)
+  const CHAR = {};
+  const plain = { '/': [4, 0], '^': [7, 3], '\\': [7, 4], '?': [7, 5], '.': [7, 6], ',': [7, 7],
+    ':': [9, 2], ';': [9, 3], '-': [9, 4], '@': [9, 5], '[': [9, 6], ']': [10, 0] };
+  const shifted = { '~': [7, 3], '|': [7, 4], '>': [7, 6], '<': [7, 7], '_': [8, 0], '!': [8, 1], '"': [8, 2], '#': [8, 3],
+    '$': [8, 4], '%': [8, 5], '&': [8, 6], "'": [8, 7], '(': [9, 0], ')': [9, 1], '*': [9, 2], '+': [9, 3], '=': [9, 4],
+    '`': [9, 5], '{': [9, 6], '}': [10, 0] };
+  for (let d = 0; d < 10; d++) CHAR[String(d)] = [d < 8 ? 8 : 9, d & 7, false];
+  for (const c in plain) CHAR[c] = [plain[c][0], plain[c][1], false];
+  for (const c in shifted) CHAR[c] = [shifted[c][0], shifted[c][1], true];
+  // the PC keys that go by the character typed on the English keyboard
+  const US_CHAR_CODES = new Set(['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
+    'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash', 'Backquote']);
   function lookup(code, arrowNum) {
     if (arrowNum && ARROW_NUM[code]) return ARROW_NUM[code];
     return K[code] || null;
   }
-  g.MZKEYS = { K, NAMES, ARROW_NUM, lookup };
+  g.MZKEYS = { K, NAMES, ARROW_NUM, lookup, CHAR, US_CHAR_CODES };
   if (typeof module !== 'undefined' && module.exports) module.exports = g.MZKEYS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

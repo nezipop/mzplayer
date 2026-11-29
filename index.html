@@ -195,6 +195,7 @@
   <div class="card">
     <h2>設定</h2>
     <div class="bar">
+      <label>PC のキーボード <select id="kb"><option value="jis">日本語配列(キーの位置で送る)</option><option value="us">英語配列(数字・記号は打った字のとおり)</option></select></label>
       <label><input type="checkbox" id="arrowNum"> 矢印キーをテンキー 8・2・4・6 として送る</label>
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
       <label><input type="checkbox" id="dots"> ドットを正方形に(16:10)</label>
@@ -203,23 +204,23 @@
     <details>
       <summary>キーの対応(PC → MZ)</summary>
       <table class="keys" id="keyTable"></table>
-      <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、左 Ctrl・左 Alt = GRPH、右 Ctrl・右 Alt・かな = カナ、CapsLock = SFT LOCK。テンキーはそのまま MZ のテンキー(* = 00)。</p>
+      <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、左 Ctrl・左 Alt = GRPH、右 Ctrl・右 Alt・かな = カナ、CapsLock = SFT LOCK。テンキーはそのまま MZ のテンキー(* = 00)。英語配列のときは、数字・記号のキーは打った字が MZ で出るように送ります(たとえば Shift+2 の @ は MZ の @ のキー、' は MZ の SHIFT+7)。英字は位置のまま(MZ では SHIFT なしが大文字)。</p>
     </details>
   </div>
   <footer>MZ-2K Player © 2026 nezipop / MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました</footer>
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611290306"></script>
-<script src="js/fdc.js?v=202611290306"></script>
-<script src="js/pit8253.js?v=202611290306"></script>
-<script src="js/tape.js?v=202611290306"></script>
-<script src="js/mz.js?v=202611290306"></script>
-<script src="js/audio.js?v=202611290306"></script>
-<script src="js/font16.js?v=202611290306"></script>
-<script src="js/keymap.js?v=202611290306"></script>
-<script src="js/store.js?v=202611290306"></script>
-<script src="js/state.js?v=202611290306"></script>
-<script src="js/ui.js?v=202611290306"></script>
+<script src="js/z80.js?v=202611290329"></script>
+<script src="js/fdc.js?v=202611290329"></script>
+<script src="js/pit8253.js?v=202611290329"></script>
+<script src="js/tape.js?v=202611290329"></script>
+<script src="js/mz.js?v=202611290329"></script>
+<script src="js/audio.js?v=202611290329"></script>
+<script src="js/font16.js?v=202611290329"></script>
+<script src="js/keymap.js?v=202611290329"></script>
+<script src="js/store.js?v=202611290329"></script>
+<script src="js/state.js?v=202611290329"></script>
+<script src="js/ui.js?v=202611290329"></script>
 </body>
 </html>
