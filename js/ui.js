@@ -11,7 +11,7 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, drives4: false, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, drives4: false, padSize: 136, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
@@ -281,6 +281,14 @@
       shp.value = prof.p.pad || 'wheel';
       shp.addEventListener('change', () => padSetOwn(c => { if (shp.value === 'wheel') delete c.pad; else c.pad = shp.value; }));
       bar.appendChild(shp);
+      // the pad's size (for every game, the same as in 設定), here too so that it can be set while looking at the pad
+      const sz = document.createElement('label'); sz.className = 'padSz';
+      sz.title = '十字の大きさ(すべてのゲームで同じ。設定の欄と同じもの)';
+      sz.innerHTML = '大きさ <input type="range" min="100" max="168" step="4"> <span></span>';
+      const szIn = sz.querySelector('input'), szV = sz.querySelector('span');
+      szIn.value = set.padSize; szV.textContent = set.padSize + ' px';
+      szIn.addEventListener('input', () => { set.padSize = +szIn.value; szV.textContent = set.padSize + ' px'; padSize(); saveSet(); });
+      bar.appendChild(sz);
       const addRow = document.createElement('button'); addRow.textContent = '＋ 行を足す'; addRow.disabled = prof.p.rows.length >= 4;
       addRow.addEventListener('click', () => padPick('新しい行のボタンのキー', null, k => { if (k) padSetOwn(c => c.rows.push([k])); }));
       bar.appendChild(addRow);
@@ -572,6 +580,10 @@
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
+  // the size of the pad of the screen keyboard (the wheel, or the left / right buttons): 100-168 px, kept in this browser
+  function padSize() { $('osk').style.setProperty('--pad', set.padSize + 'px'); $('padSize').value = set.padSize; $('padSizeV').textContent = set.padSize + ' px'; }
+  padSize();
+  $('padSize').addEventListener('input', e => { set.padSize = +e.target.value; padSize(); saveSet(); });
   $('drives4').checked = set.drives4;
   $('drives4').addEventListener('change', e => { set.drives4 = e.target.checked; saveSet(); showDrives(); });
   // the folded cards (ステート・ROM・設定・使い方): open or closed is kept in this browser; all closed at first
