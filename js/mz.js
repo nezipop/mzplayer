@@ -231,9 +231,23 @@
         // the IPL ROM has just loaded a tape: a file that is not made for the IPL (see Tape.iplStyle) is put where its
         // header says instead and started there, as the player's own IPL does
         const f = this.tape.fileForHeader(this.ram.subarray(0x4F00, 0x4F80));
-        if (f && !this.tape.constructor.iplStyle(f)) { this.runFile(f.name, f.body, f.load, f.exec, 'tape'); this.setPA(0xFF, true); }
+        if (f && !this.tape.constructor.iplStyle(f)) { this.runFile(f.name, f.body, f.load, f.exec, 'tape'); this.setPA(this.is80b ? 0x12 : 0xFF, true); }
+      }
+      // which software this is (for the per-game keys): the program as the IPL read it (up to 4 KB) and its name.  The size
+      //   and the name come from the record 0 / tape header the IPL left at CF00h (4F00h in the normal map), so the IPL ROM
+      //   and the built-in IPL give the same id
+      if (fromIpl && this.iplMode === false && !(this.bootInfo && this.bootInfo.direct && this.bootInfo.t === this.cpu.t)) {
+        const h = this.ram.subarray(0x4F00, 0x4F80), disk = h[0] === 1 && String.fromCharCode(h[1], h[2], h[3], h[4], h[5]) === 'IPLPR';
+        const size = disk ? h[0x14] | (h[0x15] << 8) : h[0x12] | (h[0x13] << 8);
+        this.gameId = MZ.sig(this.ram.subarray(0, Math.min(size || 0x1000, 0x1000)), h.subarray(disk ? 7 : 1, disk ? 17 : 17));
       }
       if (this.onreset) this.onreset('nst');
+    }
+    // a short id of some bytes (FNV-1a, 32 bits, two parts): 'g' + 8 hex digits
+    static sig(a, b) {
+      let x = 0x811c9dc5;
+      for (const arr of [a, b || []]) for (let i = 0; i < arr.length; i++) { x ^= arr[i]; x = Math.imul(x, 0x01000193) >>> 0; }
+      return 'g' + x.toString(16).padStart(8, '0');
     }
     // the IPL reset (BST, the IPL button) and power on
     powerOn() {
@@ -245,7 +259,7 @@
       this.cpu.reset();
       this.dirty = true;
       if (this.onreset) this.onreset('ipl');
-      this.iplMenu = 0;
+      this.iplMenu = 0; this.gameId = null;
       if (!this.iplRom) this.iplPending = true;   // done at the next run (after the disks / tape are set)
     }
 
@@ -355,11 +369,12 @@
       this.iplPending = false;
       if (this.iplMode) {                         // set up the hardware the way the IPL leaves it
         this.outp(0xE3, 0x82); this.outp(0xE2, 0x58); this.outp(0xE8, 0x13);
-        this.setPA(0xFF, true);                   // the IPL ends with port A = FFh (normal screen, not reversed)
+        this.setPA(this.is80b ? 0x12 : 0xFF, true);   // the IPL ends with port A = FFh (normal screen, not reversed); the MZ-80B's rests at 12h
       }
       for (let k = 0; k < body.length; k++) this.ram[(load + k) & 0xffff] = body[k];
       this.bootName = name;
-      this.bootInfo = { size: body.length, load, exe: exec, from, direct: true };
+      this.bootInfo = { size: body.length, load, exe: exec, from, direct: true, t: this.cpu.t };
+      this.gameId = MZ.sig(body.subarray ? body.subarray(0, 0x1000) : body.slice(0, 0x1000), Array.from(String(name), c => c.charCodeAt(0) & 255));
       this.iplMode = false; this.cpu.reset(); this.cpu.pc = exec;
       // a stack in plain RAM: just under the program when it sits high (after reset SP is FFFFh, which is V-RAM while
       //   the program has the window open; SPACE INVADER for the MZ-80B crashed on that)
@@ -395,6 +410,7 @@
       const d = new Uint8Array(buf);
       this.ram.set(d.subarray(0, 65536));
       this.iplPending = false; this.iplResetAt = -1; this.iplMenu = 0;
+      this.gameId = MZ.sig(d.subarray(0, 0x1000));
       this.iplMode = false; this.cpu.reset(); this.dirty = true;
       if (start) this.cpu.pc = start & 0xffff;
     }

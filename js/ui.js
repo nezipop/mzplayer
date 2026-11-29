@@ -114,6 +114,7 @@
     }
     if (mz.dirty) draw();
     if (mz.tape.playing) showTapePos();
+    if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); }
     requestAnimationFrame(frame);
   }
   function showMsg(html) { msg.innerHTML = html; msg.hidden = !html; }
@@ -194,6 +195,56 @@
     el.addEventListener('selectstart', e => e.preventDefault());
     el.addEventListener('gesturestart', e => e.preventDefault());
   }
+  // ---- the keys of the "ゲーム" pane, for each game (2026-11-29) ----
+  //   A profile: { num: true/false (the pad sends the ten-key 8 2 4 6 / the arrows; absent = the setting), rows: [[key, ...], ...] }
+  //   where a key is an MZ key name (KEYS.NAMES) or { k: name, l: label, w: width }.  Which is used: the player's own (kept in
+  //   this browser) > the author's (PAD_PRESETS, by the game's id: MZ.gameId, from the program as the IPL read it) > PAD_DEFAULT
+  const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'BREAK', w: 2 }]] };
+  const PAD_PRESETS = {
+    gdab811b8: { name: 'XELA BLADE', rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }, { k: 'CR', l: '撃つ' }], [{ k: 'P', l: 'ポーズ' }]] },
+    g2c333eaf: { name: 'リーベル戦記', num: true, rows: [[{ k: 'SPACE', l: '決定', w: 2 }, { k: 'テ5', l: '取消' }], ['CR', 'テ0']] },
+  };
+  const PADKEY = 'mz2k-pads';
+  const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
+  const padSave = o => { try { localStorage.setItem(PADKEY, JSON.stringify(o)); } catch (e) { /* ignore */ } };
+  let padId = null, padEdit = false;
+  function padProfile() {
+    const own = padId && padStore()[padId];
+    if (own) return { p: own, from: 'own' };
+    if (padId && PAD_PRESETS[padId]) return { p: PAD_PRESETS[padId], from: 'author' };
+    return { p: PAD_DEFAULT, from: 'default' };
+  }
+  const padKey = k => typeof k === 'string' ? { k } : k;
+  const padNum = () => { const n = padProfile().p.num; return n === undefined ? set.arrowNum : n; };
+  function padSetOwn(fn) {   // change this game's own profile (made from what is used now)
+    if (!padId) return;
+    const st = padStore(), cur = JSON.parse(JSON.stringify(padProfile().p));
+    delete cur.name; fn(cur); st[padId] = cur; padSave(st);
+    rebuildOsk();
+  }
+  function rebuildOsk() { const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); }
+  // the key picker (edit mode): an MZ key, a label, or take the button away
+  function padPick(title, cur, done) {
+    const box = document.createElement('div'); box.id = 'padPick';
+    const names = []; KEYS.NAMES.forEach(r => r.forEach(n => { if (n && !names.includes(n)) names.push(n); }));
+    box.innerHTML = '<div class="box"><p></p><div class="grid"></div><label>ボタンの文字 <input type="text" maxlength="6"></label><div class="btns"></div></div>';
+    box.querySelector('p').textContent = title;
+    let pick = cur ? cur.k : null;
+    const grid = box.querySelector('.grid'), inp = box.querySelector('input');
+    inp.value = cur && cur.l ? cur.l : ''; inp.placeholder = '(キーの名前)';
+    for (const n of names) {
+      const b = document.createElement('button'); b.textContent = n; if (n === pick) b.className = 'on';
+      b.addEventListener('click', () => { pick = n; grid.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+      grid.appendChild(b);
+    }
+    const btns = box.querySelector('.btns');
+    const add = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.addEventListener('click', () => { box.remove(); f(); }); btns.appendChild(b); };
+    if (cur) add('このボタンを消す', () => done(null));
+    add('やめる', () => {});
+    add('決める', () => { if (pick) done(Object.assign({ k: pick }, inp.value.trim() ? { l: inp.value.trim() } : {}, cur && cur.w ? { w: cur.w } : {})); });
+    document.body.appendChild(box);
+  }
+
   function line(keys) { const d = document.createElement('div'); d.className = 'line'; for (const k of keys) d.appendChild(Array.isArray(k) ? keyEl(k[0], k[1], k[2]) : keyEl(k)); return d; }
   function buildOsk() {
     const box = $('osk'); box.innerHTML = '';
@@ -201,16 +252,42 @@
     const panes = {};
     const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
     const t1 = tabBtn('pad', 'ゲーム'); tabBtn('keys', 'キー全部');
+    const prof = padProfile();
     const hint = document.createElement('span'); hint.className = 'hint';
-    hint.textContent = '押している間だけ MZ のキーが押されます。十字は ' + (set.arrowNum ? 'テンキー 8・2・4・6' : '矢印キー') + '(設定で切り替え)';
-    tabs.appendChild(hint); box.appendChild(tabs);
+    hint.textContent = (padEdit ? '編集中: ボタンを押すとキーを選べます。＋ でボタンを足します。' : '押している間だけ MZ のキーが押されます。') +
+      '十字は ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。このゲームのキー: ' +
+      { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
+    tabs.appendChild(hint);
+    const eb = document.createElement('button'); eb.className = 'padEdit' + (padEdit ? ' on' : ''); eb.textContent = padEdit ? '✓ 編集を終わる' : '✎ 編集';
+    eb.title = padId ? 'このゲームの「ゲーム」の面のキーを変える(このブラウザに保存)' : 'ゲームを起動すると、そのゲーム用に変えられます';
+    eb.disabled = !padId;
+    eb.addEventListener('click', () => { padEdit = !padEdit; rebuildOsk(); });
+    tabs.appendChild(eb);
+    box.appendChild(tabs);
+    if (padEdit) {
+      const bar = document.createElement('div'); bar.className = 'padbar';
+      const sel = document.createElement('select');
+      sel.innerHTML = '<option value="">十字: 設定に従う</option><option value="a">十字: 矢印キー</option><option value="n">十字: テンキー 8・2・4・6</option>';
+      sel.value = prof.p.num === undefined ? '' : prof.p.num ? 'n' : 'a';
+      sel.addEventListener('change', () => padSetOwn(c => { if (sel.value === '') delete c.num; else c.num = sel.value === 'n'; }));
+      bar.appendChild(sel);
+      const addRow = document.createElement('button'); addRow.textContent = '＋ 行を足す'; addRow.disabled = prof.p.rows.length >= 4;
+      addRow.addEventListener('click', () => padPick('新しい行のボタンのキー', null, k => { if (k) padSetOwn(c => c.rows.push([k])); }));
+      bar.appendChild(addRow);
+      if (prof.from === 'own') {
+        const rs = document.createElement('button'); rs.textContent = '元に戻す';
+        rs.addEventListener('click', () => { const st = padStore(); delete st[padId]; padSave(st); rebuildOsk(); });
+        bar.appendChild(rs);
+      }
+      box.appendChild(bar);
+    }
     // the game pane
     const pad = document.createElement('div'); pad.className = 'pane'; panes.pad = pad;
     const pb = document.createElement('div'); pb.className = 'padbox';
     const dp = document.createElement('div'); dp.className = 'dpad';
     dp.innerHTML = '<span class="u" style="left:50%;top:16%">▲</span><span class="d" style="left:50%;top:84%">▼</span><span class="l" style="left:16%;top:50%">◀</span><span class="r" style="left:84%;top:50%">▶</span>';
     let dir = '';
-    const dkeys = { u: () => set.arrowNum ? 'テ8' : '↑', d: () => set.arrowNum ? 'テ2' : '↓', l: () => set.arrowNum ? 'テ4' : '←', r: () => set.arrowNum ? 'テ6' : '→' };
+    const dkeys = { u: () => padNum() ? 'テ8' : '↑', d: () => padNum() ? 'テ2' : '↓', l: () => padNum() ? 'テ4' : '←', r: () => padNum() ? 'テ6' : '→' };
     const setDir = nd => {
       for (const c of 'udlr') { const was = dir.includes(c), now = nd.includes(c); if (was !== now) press(dkeys[c](), now); }
       dir = nd; dp.className = 'dpad' + [...nd].map(c => ' on-' + c).join('');
@@ -228,10 +305,26 @@
     const dup = () => { dpDown = false; setDir(''); };
     dp.addEventListener('pointerup', dup); dp.addEventListener('pointercancel', dup); dp.addEventListener('lostpointercapture', dup);
     pb.appendChild(dp);
-    const side = document.createElement('div'); side.className = 'side';
-    side.appendChild(line([['SPACE', 'SPACE', 2], 'CR']));
-    side.appendChild(line(['1', '2', '3', '4', '5']));
-    const zl = line(['Z', 'X', ['BREAK', 'BREAK', 2]]);
+    const side = document.createElement('div'); side.className = 'side' + (padEdit ? ' editing' : '');
+    let zl = null;
+    prof.p.rows.forEach((row, ri) => {
+      const ln = document.createElement('div'); ln.className = 'line';
+      row.forEach((k0, ki) => {
+        const k = padKey(k0);
+        if (padEdit) {   // a button that opens the picker instead of pressing the key
+          const b = document.createElement('span'); b.className = 'k'; b.textContent = k.l || k.k; if (k.w) b.style.flexGrow = k.w;
+          b.addEventListener('click', () => padPick((ri + 1) + ' 行目のボタン', k, nk => padSetOwn(c => { if (nk) c.rows[ri][ki] = nk; else { c.rows[ri].splice(ki, 1); if (!c.rows[ri].length) c.rows.splice(ri, 1); } })));
+          ln.appendChild(b);
+        } else ln.appendChild(keyEl(k.k, k.l, k.w));
+      });
+      if (padEdit && row.length < 5) {
+        const plus = document.createElement('span'); plus.className = 'k plus'; plus.textContent = '＋';
+        plus.addEventListener('click', () => padPick((ri + 1) + ' 行目に足すボタン', null, nk => { if (nk) padSetOwn(c => c.rows[ri].push(nk)); }));
+        ln.appendChild(plus);
+      }
+      side.appendChild(ln); zl = ln;
+    });
+    if (!zl) { zl = document.createElement('div'); zl.className = 'line'; side.appendChild(zl); }
     const pk = document.createElement('span'); pk.className = 'k pausek'; pk.textContent = '⏸'; pk.title = '一時停止 / 再開';
     pk.addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
     pk.addEventListener('contextmenu', e => e.preventDefault());
