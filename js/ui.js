@@ -277,6 +277,7 @@
     eb.addEventListener('click', () => { padEdit = !padEdit; rebuildOsk(); });
     tabs.appendChild(eb);
     box.classList.toggle('editing', padEdit);
+    box.appendChild(tabs);   // the tabs row on top (the user's choice, 2026-11-29); the edit bar under it while editing
     if (padEdit) {
       const bar = document.createElement('div'); bar.className = 'padbar';
       const sel = document.createElement('select');
@@ -395,9 +396,7 @@
     const tl = document.createElement('span'); tl.textContent = 'テンキー'; tl.style.cssText = 'align-self:center;font-size:11px;color:var(--dim);padding:0 4px;white-space:nowrap';
     tk.insertBefore(tl, tk.firstChild); kp.appendChild(tk);
     box.appendChild(kp);
-    // under the keys: the edit bar (while editing), then the tabs row (a buffer between the keys and the buttons below)
-    if (padEdit) box.appendChild(editWrap);
-    box.appendChild(tabs);
+    if (padEdit) box.insertBefore(editWrap, tabs.nextSibling);
     t1.click();
     showPause();
   }
