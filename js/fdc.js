@@ -5,6 +5,7 @@
 //   Commands are done at once (no rotation timing yet); the status shows BUSY / DRQ the way programs poll it.
 (function (g) {
   'use strict';
+  const DRQ_DELAY = 400;                // T from a read command to its first byte (100 µs; the real wait to find the sector is longer)
   const S_BUSY = 0x01, S_DRQ = 0x02, S_IDX = 0x02, S_TRK0 = 0x04, S_LOST = 0x04, S_CRC = 0x08, S_RNF = 0x10,
     S_SEEKERR = 0x10, S_HEAD = 0x20, S_DEL = 0x20, S_WP = 0x40, S_NOTRDY = 0x80;
 
@@ -110,7 +111,7 @@
       this.cyl = [0, 0, 0, 0];                 // where each drive's head is
       this.trackReg = 0; this.sector = 1; this.data = 0; this.status = 0; this.cmd = 0;
       this.dir = 1; this.type = 1;
-      this.buf = null; this.pos = 0; this.multi = false; this.writing = false; this.cur = null;
+      this.buf = null; this.pos = 0; this.multi = false; this.writing = false; this.cur = null; this.drqAt = 0;
       this.reads = 0; this.writes = 0;
       this.onwrite = null;                     // (drive, cyl, side, sector) after a sector was written (sector -1: a track formatted)
       this.now = null;                         // () => CPU T states (for the index pulse)
@@ -236,6 +237,10 @@
       const dk = this.disk();
       this.cur = s; this.buf = s.data; this.pos = 0;
       this.status = S_BUSY | S_DRQ | (s.del ? S_DEL : 0);
+      // the first byte comes a little after the command (the head has to find the sector): until then there is no DRQ
+      //   and a read of DBh gives the old data register.  Disk Hu-BASIC's loader reads DBh once right after the command
+      //   to throw away a stale byte; with the byte there at once it lost the first byte of the record (2026-11-29)
+      this.drqAt = this.now ? this.now() + DRQ_DELAY : 0;
       this.reads++;
     }
     finishWrite() {
@@ -259,18 +264,21 @@
       }
       this.writing = false; this.status = 0;
     }
+    // a read command whose first byte has not come yet
+    waitingFirst() { return !this.writing && this.pos === 0 && this.type === 2 && this.drqAt && this.now && this.now() < this.drqAt; }
     inp(port) {
       switch (port) {
         case 0xD8: {
           let s;
           if (this.type === 1) s = this.statusType1();
           else s = this.status | (this.disk() ? 0 : S_NOTRDY);
+          if ((s & S_DRQ) && this.waitingFirst()) s &= ~S_DRQ;
           return ~s & 0xff;
         }
         case 0xD9: return ~this.trackReg & 0xff;
         case 0xDA: return ~this.sector & 0xff;
         case 0xDB:
-          if (this.buf && !this.writing && this.pos < this.buf.length) {
+          if (this.buf && !this.writing && this.pos < this.buf.length && !this.waitingFirst()) {
             const b = this.buf[this.pos++];
             this.data = b;
             if (this.pos >= this.buf.length) {
