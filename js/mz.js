@@ -80,7 +80,9 @@
               }
             }
           } else if ((e8 & 0x80) && a >= 0xC000) {
-            if (e8 & 0x40) { if (a < 0xD800 && a >= 0xD000) { self.vwait(); return txt[a - 0xD000]; } }
+            // the text window is D000h-DFFFh (4 KB, the 2 KB V-RAM twice): MZ-1Z002's CONSOLE C80 clears all of it, and
+            //   SPY 0011 (a BASIC program reaching E394h) is wiped if D800h-DFFFh are RAM (2026-11-29; MAME also 4 KB)
+            if (e8 & 0x40) { if (a < 0xE000 && a >= 0xD000) { self.vwait(); return txt[a & 0x7ff]; } }
             else { self.vwait(); return self.grd(a - 0xC000); }
           }
           if (self.iplMode) {
@@ -103,7 +105,7 @@
               }
             }
           } else if ((e8 & 0x80) && a >= 0xC000) {
-            if (e8 & 0x40) { if (a < 0xD800 && a >= 0xD000) { self.vwait(); txt[a - 0xD000] = v; self.dirty = true; return; } }
+            if (e8 & 0x40) { if (a < 0xE000 && a >= 0xD000) { self.vwait(); txt[a & 0x7ff] = v; self.dirty = true; return; } }
             else { self.vwait(); self.gwr(a - 0xC000, v); return; }
           }
           if (self.iplMode) { if (a >= 0x8000) ram[a - 0x8000] = v; return; }
