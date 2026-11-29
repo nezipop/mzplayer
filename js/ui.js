@@ -441,6 +441,7 @@
     if (window.MZState.isState(bytes)) return 'state';
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
+    if (/\.cas$/.test(n)) return 'cas';
     if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
     if (bytes.length === 2048) return /font|cg|char/.test(n) ? 'font' : /ipl|boot/.test(n) ? 'ipl' : 'rom?';
     if (/\.(dat|bin|mem|ram)$/.test(n) && bytes.length <= 65536) return 'snap';
@@ -454,9 +455,11 @@
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
       if (kind === 'state') { await loadState(bytes); continue; }
       if (kind === 'disk') await insertDisk(opt.drive !== undefined ? opt.drive : freeDrive(), f.name, bytes, false);
-      else if (kind === 'wav') {
-        const m = Tape.parseWAV(bytes);
+      else if (kind === 'wav' || kind === 'cas') {
+        // a recording becomes MZT; a .cas BASIC's pulses cannot be found in (its own loader) goes in as the recording itself
+        const w = kind === 'cas' ? Tape.casToWAV(bytes) : bytes, m = Tape.parseWAV(w);
         if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m });
+        else if (kind === 'cas' && Tape.wavPulses(w)) tapes.push({ name: f.name, bytes: w });
         else await ask(f.name + ': 録音からテープの中身を読み取れませんでした。', [{ label: 'OK', value: 1 }]);
       }
       else if (kind === 'tape') tapes.push({ name: f.name, bytes });

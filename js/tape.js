@@ -292,6 +292,21 @@
     for (let i = 0; i < n2; i++) { hi[i] = Math.round(best.hi[i] * k); lo[i] = Math.round(best.lo[i] * k); }
     return { hi, lo };
   }
+  // EmuZ-2200's .cas -> a recording (RIFF WAVE, 8 bit, 48000 Hz), so it is read like any other recording.
+  //   One byte per run of the same level: bit 7 = the level, bits 0-6 = the length in 1/48000 s
+  //   (a short half of BASIC's pulse is 8, a long one 16; 7Fh after 7Fh is a long silence).
+  function casToWAV(buf) {
+    const d = new Uint8Array(buf);
+    let n = 0; for (let i = 0; i < d.length; i++) n += d[i] & 0x7f;
+    const out = new Uint8Array(44 + n), dv = new DataView(out.buffer);
+    const put = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+    put(0, 'RIFF'); dv.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 48000, true); dv.setUint32(28, 48000, true);
+    dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); put(36, 'data'); dv.setUint32(40, n, true);
+    let o = 44;
+    for (let i = 0; i < d.length; i++) { const v = d[i] & 0x80 ? 0xe0 : 0x20; out.fill(v, o, o + (d[i] & 0x7f)); o += d[i] & 0x7f; }
+    return out;
+  }
   function readPCM(buf) {
     const d = new Uint8Array(buf), dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
     const str = (o, n) => String.fromCharCode.apply(null, d.subarray(o, o + n));
@@ -327,7 +342,7 @@
     }
     return files;
   }
-  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV; Tape.wavPulses = wavPulses;
+  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV; Tape.wavPulses = wavPulses; Tape.casToWAV = casToWAV;
   g.Tape = Tape;
   if (typeof module !== 'undefined' && module.exports) module.exports = { Tape };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
