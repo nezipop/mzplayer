@@ -272,12 +272,12 @@
     if (padEdit) {
       const bar = document.createElement('div'); bar.className = 'padbar';
       const sel = document.createElement('select');
-      sel.innerHTML = '<option value="">十字: 設定に従う</option><option value="a">十字: 矢印キー</option><option value="n">十字: テンキー 8・2・4・6</option>';
+      sel.innerHTML = '<option value="">十字: 設定に従う</option><option value="a">十字: 矢印キー</option><option value="n">十字: テンキー</option>';
       sel.value = prof.p.num === undefined ? '' : prof.p.num ? 'n' : 'a';
       sel.addEventListener('change', () => padSetOwn(c => { if (sel.value === '') delete c.num; else c.num = sel.value === 'n'; }));
       bar.appendChild(sel);
       const shp = document.createElement('select');
-      shp.innerHTML = '<option value="wheel">形: 十字(ホイール)</option><option value="cross">形: 十字キー(4 つのボタン)</option><option value="lr">形: 左右だけ</option><option value="none">形: なし(ボタンだけ)</option>';
+      shp.innerHTML = '<option value="wheel">形: 十字(ホイール)</option><option value="cross">形: 十字(4 ボタン)</option><option value="lr">形: 左右だけ</option><option value="none">形: なし(ボタンだけ)</option>';
       shp.value = prof.p.pad || 'wheel';
       shp.addEventListener('change', () => padSetOwn(c => { if (shp.value === 'wheel') delete c.pad; else c.pad = shp.value; }));
       bar.appendChild(shp);

@@ -64,7 +64,7 @@
   details summary { cursor: pointer; color: var(--dim); }
   /* the screen keyboard (phones): right under the screen */
   #osk { display: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; margin-top: 8px; }
-  #osk.show { display: block; }
+  #osk.show { display: block; margin-bottom: 16px; }
   /* iPhone: no text selection, no long-press menu, no magnifier, no grey flash, no double-tap zoom on the keys and the screen */
   #osk, #osk *, #screenWrap, #screenWrap * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   button, select { touch-action: manipulation; }
@@ -75,7 +75,7 @@
   #osk .k { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; height: 42px; margin: 2px; border: 1px solid #39414d; border-radius: 6px; background: #222832; font-size: 12px; touch-action: none; overflow: hidden; white-space: nowrap; }
   #osk .k.on { background: var(--on); border-color: #3f9a64; }
   #osk .line { display: flex; }
-  #osk .padbox { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  #osk .padbox { display: flex; gap: 22px; align-items: center; justify-content: space-between; }
   #osk .dpad { position: relative; width: var(--pad, 136px); height: var(--pad, 136px); flex: none; border-radius: 50%; background: #1d2229; border: 1px solid #39414d; touch-action: none; }
   #osk .dpad span { position: absolute; color: var(--dim); font-size: 18px; transform: translate(-50%, -50%); }
   #osk .dpad.on-u .u, #osk .dpad.on-d .d, #osk .dpad.on-l .l, #osk .dpad.on-r .r { color: var(--acc); }
@@ -236,16 +236,16 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611291034"></script>
-<script src="js/fdc.js?v=202611291034"></script>
-<script src="js/pit8253.js?v=202611291034"></script>
-<script src="js/tape.js?v=202611291034"></script>
-<script src="js/mz.js?v=202611291034"></script>
-<script src="js/audio.js?v=202611291034"></script>
-<script src="js/font16.js?v=202611291034"></script>
-<script src="js/keymap.js?v=202611291034"></script>
-<script src="js/store.js?v=202611291034"></script>
-<script src="js/state.js?v=202611291034"></script>
-<script src="js/ui.js?v=202611291034"></script>
+<script src="js/z80.js?v=202611291049"></script>
+<script src="js/fdc.js?v=202611291049"></script>
+<script src="js/pit8253.js?v=202611291049"></script>
+<script src="js/tape.js?v=202611291049"></script>
+<script src="js/mz.js?v=202611291049"></script>
+<script src="js/audio.js?v=202611291049"></script>
+<script src="js/font16.js?v=202611291049"></script>
+<script src="js/keymap.js?v=202611291049"></script>
+<script src="js/store.js?v=202611291049"></script>
+<script src="js/state.js?v=202611291049"></script>
+<script src="js/ui.js?v=202611291049"></script>
 </body>
 </html>
