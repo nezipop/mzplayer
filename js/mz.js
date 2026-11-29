@@ -24,6 +24,7 @@
   const FRAME_T = LINE_T * LINES;      // 67876 T, about 59 Hz
   const HVIS_T = 163;                  // the shown part of a line (E1h bit 0 is 1 in the rest, and in the vertical blanking).
                                        //   V-RAM waits end at the same point of a line
+  const FREE_FROM = HVIS_T, FREE_LEN = LINE_T - HVIS_T, WAIT_REL = HVIS_T;   // the free part of a line (from, length), and where a waiting access goes on
   const WAIT_LINES = 188;              // the lines whose V-RAM accesses wait (the other 96 lines do not), fitted to VRAMTEST on a real
                                        //   MZ-2000 (2026-11-29: G-RAM LDDR 0485 / 047E / 0486 against RAM 07BB; with waits in all 200
                                        //   shown lines it was 044F / 044B / 044B, and moving the wait's end inside a line only jumps
@@ -59,7 +60,8 @@
       this.e8 = 0; this.f4 = 0; this.f5 = 7; this.f6 = 0; this.f7 = 0;
       this.iplMode = true;
       this.vramWait = opt.vramWait !== false; this.waitT = 0;
-      this.lineT = opt.lineT || LINE_T; this.lines = opt.lines || LINES; this.hvisT = opt.hvisT || HVIS_T; this.waitLines = opt.waitLines || WAIT_LINES;   // screen timing
+      this.lineT = opt.lineT || LINE_T; this.lines = opt.lines || LINES; this.hvisT = opt.hvisT || HVIS_T; this.waitLines = opt.waitLines || WAIT_LINES;
+      const o = (k, d) => opt[k] !== undefined ? opt[k] : d; this.freeFrom = o('freeFrom', FREE_FROM); this.freeLen = o('freeLen', FREE_LEN); this.waitRel = o('waitRel', WAIT_REL);   // screen timing
       this.iplResetAt = -1;                    // the time a BST (PC3 = 0) turns into an IPL reset
       const Tape = g.Tape || require('./tape.js').Tape;
       this.tape = new Tape();
@@ -148,8 +150,9 @@
       const c = this.cpu, L = this.lineT, f = c.t % (L * this.lines), line = (f / L) | 0;
       if (line >= this.waitLines) return;
       const h = f - line * L;
-      const hv = this.hvisT;
-      if (h < hv) { const w = hv - h; c.t += w; this.waitT += w; }
+      if ((h - this.freeFrom + L) % L < this.freeLen) return;           // in the free part
+      let w = (this.waitRel - h + L) % L; if (w === 0) w = L;            // on at the next WAIT_REL
+      c.t += w; this.waitT += w; if (this.onwait) this.onwait(w);
     }
     // ---- timing of the screen ----
     blanking(t) {
