@@ -86,7 +86,7 @@
 
   // ---- running ----
   let looping = false;
-  const soundNow = () => set.sound && speed === 1 && audio.running && !tapeRushing();
+  const soundNow = () => set.sound && audio.running && !tapeRushing();   // every speed (x N: same pitch, audio.js Stretcher)
   const tapeRushing = () => set.tapeFast && mz && mz.tape.playing && !mz.tape.recording && mz.tape.loaded();
   function frame(now) {
     if (!running) { looping = false; return; }
@@ -98,7 +98,7 @@
         if (audio.under > lastUnder) { lead = Math.min(LEAD_MAX, lead + 0.01); lastUnder = audio.under; calmSince = now; }
         else if (now - calmSince > 5000 && lead > LEAD_MIN) { lead = Math.max(LEAD_MIN, lead - 0.005); calmSince = now; }
         const need = Math.min(audio.rate * lead - audio.queued, audio.rate * 0.1);
-        if (need > 0) { mz.run(need * window.MZ.CPU_HZ / audio.rate); audio.flush(mz.cpu.t); }
+        if (need > 0) { mz.run(need * speed * window.MZ.CPU_HZ / audio.rate); audio.flush(mz.cpu.t); }
       } else {
         if (synced) { audio.stop(); synced = false; }
         const k = tapeRushing() ? Math.max(20, speed) : speed;
@@ -647,6 +647,7 @@
   $('speed').addEventListener('change', () => {
     speed = +$('speed').value || 1;
     $('speed').classList.toggle('on', speed !== 1);
+    audio.setSpeed(speed); synced = false;   // the sound starts again from now
     last = performance.now();
   });
   function soundLabel() { $('sound').textContent = set.sound ? '音 あり' : '音 なし'; $('sound').classList.toggle('on', set.sound); }

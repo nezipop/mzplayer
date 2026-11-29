@@ -83,6 +83,57 @@
     }
   }
 
+  // Faster than x1 with the same pitch (WSOLA, as the time-stretch of video players): the sound is cut into overlapping
+  //   pieces of about 21 ms; for x N the pieces are taken N times further apart, each shifted a little (at most 8 ms)
+  //   to where it best continues the last one, and joined with a Hann window.  Chosen by the user after listening to
+  //   both ways at every speed (2026-11-30).  At x1 the samples pass through unchanged.
+  class Stretcher {
+    constructor(rate) {
+      this.W = 2 * Math.round(rate * 0.0107); this.Hs = this.W / 2; this.tol = Math.round(rate * 0.008);
+      this.win = new Float32Array(this.W);
+      for (let i = 0; i < this.W; i++) this.win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / this.W);
+      this.speed = 1; this.reset();
+    }
+    reset() {
+      this.buf = new Float32Array(1 << 16); this.len = 0; this.base = 0;   // buf[0] is sample number base
+      this.pos = 0; this.prev = -1; this.ola = new Float32Array(this.W);
+    }
+    setSpeed(n) { if (n !== this.speed) { this.speed = n; this.reset(); } }
+    // x: new input samples; returns the output samples made so far (a new array)
+    process(x) {
+      if (this.speed === 1) return x;
+      const W = this.W, Hs = this.Hs, tol = this.tol, Ha = Hs * this.speed, win = this.win;
+      if (this.len + x.length > this.buf.length) {
+        const b = new Float32Array(Math.max(this.buf.length * 2, this.len + x.length)); b.set(this.buf.subarray(0, this.len)); this.buf = b;
+      }
+      this.buf.set(x, this.len); this.len += x.length;
+      const buf = this.buf, out = [];
+      for (;;) {
+        const target = this.pos;
+        if (target + tol + W > this.base + this.len) break;
+        let best = target;
+        if (this.prev >= 0) {
+          const nat = this.prev + Hs - this.base; let bc = -Infinity;
+          for (let d = -tol; d <= tol; d += 2) {
+            const p = target + d - this.base; if (p < 0) continue;
+            let c = 0, e = 1e-9;
+            for (let j = 0; j < W; j += 4) { const v = buf[p + j]; c += v * buf[nat + j]; e += v * v; }
+            const sc = c / Math.sqrt(e); if (sc > bc) { bc = sc; best = target + d; }
+          }
+        }
+        const o = best - this.base, ola = this.ola;
+        for (let j = 0; j < W; j++) ola[j] += buf[o + j] * win[j];
+        for (let j = 0; j < Hs; j++) out.push(ola[j]);
+        ola.copyWithin(0, Hs); ola.fill(0, W - Hs);
+        this.prev = best; this.pos += Ha;
+      }
+      // drop what no later piece can use
+      const keep = Math.min(this.pos - tol, this.prev + Hs) - this.base;
+      if (keep > 8192) { buf.copyWithin(0, keep, this.len); this.len -= keep; this.base += keep; }
+      return Float32Array.from(out);
+    }
+  }
+
   // the worklet: plays the chunks it is sent, one after another; tells how many samples it has played
   const WORKLET = `
 class MZSpeaker extends AudioWorkletProcessor {
@@ -119,6 +170,7 @@ registerProcessor('mz-speaker', MZSpeaker);
       this.queue = [];                         // for the ScriptProcessor fallback
       this.active = false;                     // false: only follow the speaker, make no samples
       this.level = 0;
+      this.stretch = null; this.speed = 1;     // x N: the samples go through the Stretcher
     }
     get rate() { return this.ctx ? this.ctx.sampleRate : 48000; }
     // must be called from a key press or a click (browsers allow sound only after one)
@@ -127,7 +179,7 @@ registerProcessor('mz-speaker', MZSpeaker);
       const AC = g.AudioContext || g.webkitAudioContext;
       if (!AC) { this.failed = true; return; }
       try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { this.failed = true; return; }
-      this.sampler = new SpeakerSampler(this.ctx.sampleRate);
+      this.sampler = new SpeakerSampler(this.ctx.sampleRate); this.stretch = new Stretcher(this.ctx.sampleRate); this.stretch.setSpeed(this.speed);
       const done = () => { this.ready = true; };
       if (this.ctx.audioWorklet && g.AudioWorkletNode) {
         const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
@@ -163,16 +215,19 @@ registerProcessor('mz-speaker', MZSpeaker);
     resync(t) {
       if (!this.sampler) return;
       this.sampler.level = this.level; this.sampler.reset(t); this.active = true;
+      if (this.stretch) this.stretch.reset();
       if (this.node) this.node.port.postMessage({ clear: true }); else this.queue = [];
       this.sent = this.played;
     }
     stop() { this.active = false; }
+    setSpeed(n) { this.speed = n; if (this.stretch) this.stretch.setSpeed(n); }
     write(t, v) {
       this.level = SpeakerSampler.levelAfter(this.level, v);
       if (this.active) this.sampler.write(t, v);
     }
     flush(t) {
-      const s = this.sampler.take(t);
+      let s = this.sampler.take(t);
+      if (this.stretch && this.speed !== 1) s = this.stretch.process(s);
       if (!s.length) return;
       const buf = s.slice();
       if (this.onflush) this.onflush(buf);
@@ -181,6 +236,6 @@ registerProcessor('mz-speaker', MZSpeaker);
     }
   }
 
-  g.SpeakerSampler = SpeakerSampler; g.SpeakerAudio = SpeakerAudio;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { SpeakerSampler, SpeakerAudio };
+  g.SpeakerSampler = SpeakerSampler; g.SpeakerAudio = SpeakerAudio; g.Stretcher = Stretcher;
+  if (typeof module !== 'undefined' && module.exports) module.exports = { SpeakerSampler, SpeakerAudio, Stretcher };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
