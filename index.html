@@ -102,12 +102,21 @@
   footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 24px; }
   footer a { color: var(--dim); }
   details.card > summary { cursor: pointer; }
+  details.card.fold > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; list-style: none; color: var(--ink); }
+  details.card.fold > summary::-webkit-details-marker { display: none; }
+  details.card.fold > summary::before { content: '▶'; color: var(--dim); font-size: 12px; width: 1em; }
+  details.card.fold[open] > summary::before { content: '▼'; }
+  details.card.fold > summary h2 { margin: 0; }
+  details.card.fold[open] > summary { margin-bottom: 8px; }
+  details.card.fold .sumActs { display: flex; gap: 6px; margin-left: auto; }
+  details.card.fold .sumNote { color: var(--dim); font-size: 12px; }
+  .helpBtn { font-size: 13px; padding: 3px 10px; vertical-align: middle; margin-left: 6px; }
   code { background: #0e1013; padding: 0 4px; border-radius: 4px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>MZ-2K Player <small>MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</small></h1>
+  <h1>MZ-2K Player <small>MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</small> <button id="helpBtn" class="helpBtn">使い方</button></h1>
   <small>ディスク(D88・DSK)・テープ(MZT・MTW・録音の WAV)をブラウザで動かします。ROM と BASIC はお手持ちのものを読み込んでください</small>
   <span id="pauseBadge" hidden>⏸ 一時停止中</span>
 </header>
@@ -153,24 +162,6 @@
     <div class="note">4 本とも MZ-2000 用。ボタンを押すとドライブ 1 に入れて電源を入れ直します(入っていたディスクは出します)。</div>
   </div>
 
-  <details class="card" id="help">
-    <summary><b>使い方</b></summary>
-    <ol class="note" style="padding-left:1.4em">
-      <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
-        ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI(読み込むと MZT に変えます)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
-      <li>上の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>電源を入れ直す</b>を押します。<b>速さ</b>は ×1〜×16 から選べます(×1 のときだけ音が出ます)。ディスクがあればディスクから、無ければテープから起動します。</li>
-      <li><b>BASIC が要るソフト</b>: お手持ちの BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
-      <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「IPL リセット」を押します。</li>
-      <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
-      <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
-      <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄で読み込むと本物で起動します。</li>
-      <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を保存</b>で MZ の画面だけを PNG にできます。</li>
-      <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(クイック 1 つ + スロット 3 つ、Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
-      <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「キー全部」= MZ のキー)。</li>
-    </ol>
-    <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません。</p>
-  </details>
-
   <div class="card">
     <h2>ディスク(D88・DSK)</h2>
     <div id="drives"></div>
@@ -189,49 +180,68 @@
     <div class="note">テープが回っている間は自動で早送りします。BASIC が要るソフトは、BASIC の MZT とソフトの MZT を両方入れると 1 本のテープとしてつながります(BASIC が先)。</div>
   </div>
 
-  <div class="card">
-    <h2>ステート(その瞬間の MZ を丸ごと保存・読み込み)</h2>
+  <details class="card fold" id="foldState">
+    <summary><h2>ステート</h2><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
     <div id="states"></div>
     <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
     <div class="note">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
       保存先はこのブラウザの中か、「書き出す」で作るファイル(.mz2ks)だけで、どこにも送りません。ファイルは「ファイルを開く」に入れても読み込めます。</div>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>ROM(お手持ちのもの。このブラウザの中だけに保存し、どこにも送りません)</h2>
+  <details class="card fold" id="foldRom">
+    <summary><h2>ROM</h2><span class="sumNote">お手持ちのもの。このブラウザの中だけに保存し、どこにも送りません</span></summary>
     <div class="row"><span>IPL</span><span class="name" id="iplName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="iplFile" type="file" hidden></label><button id="iplDel">消す</button></span></div>
     <div class="row"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>設定</h2>
+  <details class="card fold" id="foldSet">
+    <summary><h2>設定</h2></summary>
     <div class="bar">
       <label>PC のキーボード <select id="kb"><option value="jis">日本語配列(キーの位置で送る)</option><option value="us">英語配列(数字・記号は打った字のとおり)</option></select></label>
       <label><input type="checkbox" id="arrowNum"> 矢印キーをテンキー 8・2・4・6 として送る</label>
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
       <label><input type="checkbox" id="dots"> ドットを正方形に(16:10)</label>
       <label><input type="checkbox" id="vwait" checked> V-RAM の待ちを入れる(本物の速さ)</label>
+      <label><input type="checkbox" id="drives4"> ドライブを 4 台出す</label>
     </div>
     <details>
       <summary>キーの対応(PC → MZ)</summary>
       <table class="keys" id="keyTable"></table>
       <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、左 Ctrl・左 Alt = GRPH、右 Ctrl・右 Alt・かな = カナ、CapsLock = SFT LOCK。テンキーはそのまま MZ のテンキー(* = 00)。英語配列のときは、数字・記号のキーは打った字が MZ で出るように送ります(たとえば Shift+2 の @ は MZ の @ のキー、' は MZ の SHIFT+7)。英字は位置のまま(MZ では SHIFT なしが大文字)。</p>
     </details>
-  </div>
+  </details>
+  <details class="card fold" id="help">
+    <summary><h2>使い方</h2></summary>
+    <ol class="note" style="padding-left:1.4em">
+      <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
+        ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI(読み込むと MZT に変えます)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
+      <li>上の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>電源を入れ直す</b>を押します。<b>速さ</b>は ×1〜×16 から選べます(×1 のときだけ音が出ます)。ディスクがあればディスクから、無ければテープから起動します。</li>
+      <li><b>BASIC が要るソフト</b>: お手持ちの BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
+      <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「IPL リセット」を押します。</li>
+      <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
+      <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
+      <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。</li>
+      <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
+      <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を保存</b>で MZ の画面だけを PNG にできます。</li>
+      <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(欄の見出しにクイックの保存・読み込み。▶ で開くとスロット 3 つ。Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
+      <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「キー全部」= MZ のキー)。</li>
+    </ol>
+    <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません。</p>
+  </details>
   <footer>MZ-2K Player © 2026 nezipop / MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました</footer>
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611290354"></script>
-<script src="js/fdc.js?v=202611290354"></script>
-<script src="js/pit8253.js?v=202611290354"></script>
-<script src="js/tape.js?v=202611290354"></script>
-<script src="js/mz.js?v=202611290354"></script>
-<script src="js/audio.js?v=202611290354"></script>
-<script src="js/font16.js?v=202611290354"></script>
-<script src="js/keymap.js?v=202611290354"></script>
-<script src="js/store.js?v=202611290354"></script>
-<script src="js/state.js?v=202611290354"></script>
-<script src="js/ui.js?v=202611290354"></script>
+<script src="js/z80.js?v=202611290733"></script>
+<script src="js/fdc.js?v=202611290733"></script>
+<script src="js/pit8253.js?v=202611290733"></script>
+<script src="js/tape.js?v=202611290733"></script>
+<script src="js/mz.js?v=202611290733"></script>
+<script src="js/audio.js?v=202611290733"></script>
+<script src="js/font16.js?v=202611290733"></script>
+<script src="js/keymap.js?v=202611290733"></script>
+<script src="js/store.js?v=202611290733"></script>
+<script src="js/state.js?v=202611290733"></script>
+<script src="js/ui.js?v=202611290733"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, drives4: false, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
@@ -510,6 +510,8 @@
   function showDrives() {
     const box = $('drives'); box.innerHTML = '';
     media.drives.forEach((d, i) => {
+      // drives 1 and 2; 3 and 4 too with the setting, or when a disk is in them (a state, say).  The FDC always has four
+      if (i >= 2 && !set.drives4 && !d && !(mz && mz.fdc.hasDisk(i))) return;
       const row = document.createElement('div'); row.className = 'row';
       const dk = mz && mz.fdc.disks[i];
       row.innerHTML = '<span>ドライブ ' + (i + 1) + '</span><span class="name">' + (d ? '<b>' + esc(d.name) + '</b>' + (d.saved ? '(書き込みあり)' : '') : 'なし') + '</span><span class="acts"></span>';
@@ -570,6 +572,20 @@
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
+  $('drives4').checked = set.drives4;
+  $('drives4').addEventListener('change', e => { set.drives4 = e.target.checked; saveSet(); showDrives(); });
+  // the folded cards (ステート・ROM・設定・使い方): open or closed is kept in this browser; all closed at first
+  const FOLDKEY = 'mz2k-fold';
+  const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLDKEY) || '{}'); } catch (e) { return {}; } })();
+  document.querySelectorAll('details.card.fold').forEach(d => {
+    d.open = !!folds[d.id];
+    d.addEventListener('toggle', () => { folds[d.id] = d.open; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch (e) { /* ignore */ } });
+  });
+  // the quick state buttons in the ステート heading (a click there must not open or close the card)
+  for (const [id, f] of [['qSave', () => saveSlot('q')], ['qLoad', () => loadSlot('q')]])
+    $(id).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); });
+  // 使い方 next to the title: open the help at the bottom and go there
+  $('helpBtn').addEventListener('click', () => { const h = $('help'); h.open = true; h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('power').addEventListener('click', () => start());
   $('iplreset').addEventListener('click', () => { if (mz && running) { setPaused(false); mz.iplReset(); canvas.focus(); } else start(); });
   $('speed').addEventListener('change', () => {
@@ -750,6 +766,7 @@
       rows.push(row);
     }
     box.innerHTML = ''; rows.forEach(x => box.appendChild(x));
+    $('qLoad').disabled = !(await Store.get('state:q'));
   }
   $('stateFile').addEventListener('click', () => pick(fs => { if (fs[0]) readFile(fs[0]).then(loadState); }, '.mz2ks'));
   // a short note at the bottom of the window (not over the MZ's screen)
@@ -769,7 +786,7 @@
   function go(e) {
     if (running || msg.hidden) return;
     if (e.type === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey)) return;
-    if (e.target.closest && e.target.closest('button, select, input, label, #dlg') && e.target !== canvas) return;
+    if (e.target.closest && e.target.closest('button, select, input, label, summary, #dlg') && e.target !== canvas) return;
     e.preventDefault();
     if (set.sound) audio.start();
     showMsg(''); powerOn();

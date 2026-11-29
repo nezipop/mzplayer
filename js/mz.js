@@ -332,6 +332,8 @@
     iplPoll() {
       const k = this.keys;
       if (this.iplMenu === 1) {
+        // a tape put in while the menu is shown and no disk in drive 1: start it (as a tape with no disk is started at once)
+        if (this.tape && this.tape.loaded() && !this.fdc.hasDisk(0)) { this.iplMenu = 0; this.iplTape(); return; }
         if (k[4] & 0x08) {                                   // C
           if (this.tape && this.tape.loaded()) { this.iplMenu = 0; this.iplTape(); }
           else { this.message(10, 'Make ready CMT', false, true); this.iplMenu = 3; }
