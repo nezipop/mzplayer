@@ -258,17 +258,25 @@
     const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
     const t1 = tabBtn('pad', 'ゲーム'); tabBtn('keys', 'キー全部');
     const prof = padProfile();
-    const hint = document.createElement('span'); hint.className = 'hint';
-    hint.textContent = (padEdit ? '編集中: ボタンを押すとキーを選べます。＋ でボタンを足します。' : '押している間だけ MZ のキーが押されます。') +
-      ({ wheel: '十字は ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', cross: '十字キーは ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? 'テンキー 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
-      { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
-    tabs.appendChild(hint);
+    // the explanation is shown only while editing (2026-11-29); a small tag says whose keys these are
+    const editWrap = document.createElement('div'); editWrap.className = 'editWrap';
+    if (padEdit) {
+      const hint = document.createElement('div'); hint.className = 'hint';
+      hint.textContent = '編集中: ボタンを押すとキーを選べます。＋ でボタンを足します。' +
+        ({ wheel: '十字は ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', cross: '十字キーは ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? 'テンキー 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
+        { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
+      editWrap.appendChild(hint);
+    }
+    const tag = document.createElement('span'); tag.className = 'padTag ' + prof.from;
+    tag.textContent = { own: 'あなた', author: 'おすすめ', default: '標準' }[prof.from];
+    tag.title = 'このゲームの「ゲーム」の面のキー: ' + { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
+    if (padId) tabs.appendChild(tag);
     const eb = document.createElement('button'); eb.className = 'padEdit' + (padEdit ? ' on' : ''); eb.textContent = padEdit ? '✓ 編集を終わる' : '✎ 編集';
     eb.title = padId ? 'このゲームの「ゲーム」の面のキーを変える(このブラウザに保存)' : 'ゲームを起動すると、そのゲーム用に変えられます';
     eb.disabled = !padId;
     eb.addEventListener('click', () => { padEdit = !padEdit; rebuildOsk(); });
     tabs.appendChild(eb);
-    box.appendChild(tabs);
+    box.classList.toggle('editing', padEdit);
     if (padEdit) {
       const bar = document.createElement('div'); bar.className = 'padbar';
       const sel = document.createElement('select');
@@ -297,7 +305,7 @@
         rs.addEventListener('click', () => { const st = padStore(); delete st[padId]; padSave(st); rebuildOsk(); });
         bar.appendChild(rs);
       }
-      box.appendChild(bar);
+      editWrap.appendChild(bar);
     }
     // the game pane
     const pad = document.createElement('div'); pad.className = 'pane'; panes.pad = pad;
@@ -387,6 +395,9 @@
     const tl = document.createElement('span'); tl.textContent = 'テンキー'; tl.style.cssText = 'align-self:center;font-size:11px;color:var(--dim);padding:0 4px;white-space:nowrap';
     tk.insertBefore(tl, tk.firstChild); kp.appendChild(tk);
     box.appendChild(kp);
+    // under the keys: the edit bar (while editing), then the tabs row (a buffer between the keys and the buttons below)
+    if (padEdit) box.appendChild(editWrap);
+    box.appendChild(tabs);
     t1.click();
     showPause();
   }
@@ -607,7 +618,12 @@
     d.addEventListener('toggle', () => { folds[d.id] = d.open; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch (e) { /* ignore */ } });
   });
   // the quick state buttons in the ステート heading (a click there must not open or close the card)
-  for (const [id, f] of [['qSave', () => saveSlot('q')], ['qLoad', () => loadSlot('q')]])
+  // quick load while a game runs asks first (it replaces the game in progress; the button is near the screen keyboard)
+  const qLoadAsk = async () => {
+    if (mz && running) { const r = await ask('クイック保存した状態を読み込みますか?(今のゲームの続きは消えます)', [{ label: '読み込む', value: 1 }]); if (!r.value) return; }
+    loadSlot('q');
+  };
+  for (const [id, f] of [['qSave', () => saveSlot('q')], ['qLoad', qLoadAsk]])
     $(id).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); });
   // 使い方 next to the title: open the help at the bottom and go there
   $('helpBtn').addEventListener('click', () => { const h = $('help'); h.open = true; h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
