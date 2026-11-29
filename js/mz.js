@@ -520,6 +520,8 @@
               if (vgate) ci = bg;
               else if (gfirst) ci = line[x] ? line[x] : tline[x] ? tcol : bg;
               else ci = tline[x] ? tcol : line[x] ? line[x] : bg;
+              // the real colour monitor shows only black when reversed (E0h bit4 = 0; COLOR BASIC's manual, and the user's
+              //   machine): the player shows the colours reversed instead, by the user's choice (2026-11-30)
               if (rev) ci ^= 7;
               c = COL[ci];
             }
