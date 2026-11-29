@@ -59,7 +59,7 @@
       this.pa = 0xff; this.pb_in = 0; this.pc = 0; this.ppiMode = 0x82;
       this.e8 = 0; this.f4 = 0; this.f5 = 7; this.f6 = 0; this.f7 = 0;
       this.iplMode = true;
-      this.vramWait = opt.vramWait !== false; this.waitT = 0;
+      this.vramWait = opt.vramWait !== false; this.waitT = 0; this.ioWait = opt.ioWait !== false;
       this.lineT = opt.lineT || LINE_T; this.lines = opt.lines || LINES; this.hvisT = opt.hvisT || HVIS_T; this.waitLines = opt.waitLines || WAIT_LINES;
       const o = (k, d) => opt[k] !== undefined ? opt[k] : d; this.freeFrom = o('freeFrom', FREE_FROM); this.freeLen = o('freeLen', FREE_LEN); this.waitRel = o('waitRel', WAIT_REL);   // screen timing
       this.iplResetAt = -1;                    // the time a BST (PC3 = 0) turns into an IPL reset
@@ -115,8 +115,12 @@
         }
       };
       const io = {
-        inp(p) { return self.inp(p & 0xff, p); },
-        outp(p, v) { self.outp(p & 0xff, v, p); }
+        // an I/O access puts A (IN A,(n) / OUT (n),A) or B (IN r,(C) ...) on the upper address lines.  On a real MZ-2000
+        //   an I/O access whose full 16-bit address is in the open G-RAM / text window waits like a V-RAM access (KSTEST
+        //   2026-11-30: with E8h = 80h, `IN A,(E1h)` with A = FCh never saw the display start; BREAK, which turns A into
+        //   BCh, let it go on).  Not known for the MZ-80B: not done there
+        inp(p) { if (self.ioWait && self.inWindow(p)) self.vwait(); return self.inp(p & 0xff, p); },
+        outp(p, v) { if (self.ioWait && self.inWindow(p)) self.vwait(); self.outp(p & 0xff, v, p); }
       };
       this.cpu = new Z80(mem, io);
       if (opt.ram) ram.set(opt.ram);
@@ -153,6 +157,12 @@
       if ((h - this.freeFrom + L) % L < this.freeLen) return;           // in the free part
       let w = (this.waitRel - h + L) % L; if (w === 0) w = L;            // on at the next WAIT_REL
       c.t += w; this.waitT += w; if (this.onwait) this.onwait(w);
+    }
+    // is the 16-bit address a in the open V-RAM window (MZ-2000 / MZ-2200)?
+    inWindow(a) {
+      const e8 = this.e8;
+      if (this.is80b || !(e8 & 0x80) || a < 0xC000) return false;
+      return (e8 & 0x40) ? (a >= 0xD000 && a < 0xE000) : true;
     }
     // ---- timing of the screen ----
     blanking(t) {
