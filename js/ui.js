@@ -196,13 +196,18 @@
     el.addEventListener('gesturestart', e => e.preventDefault());
   }
   // ---- the keys of the "ゲーム" pane, for each game (2026-11-29) ----
-  //   A profile: { num: true/false (the pad sends the ten-key 8 2 4 6 / the arrows; absent = the setting), rows: [[key, ...], ...] }
+  //   A profile: { num: true/false (the pad sends the ten-key 8 2 4 6 / the arrows; absent = the setting),
+  //   pad: 'wheel' (default) / 'lr' (two buttons, left and right only) / 'none', rows: [[key, ...], ...] }
   //   where a key is an MZ key name (KEYS.NAMES) or { k: name, l: label, w: width }.  Which is used: the player's own (kept in
   //   this browser) > the author's (PAD_PRESETS, by the game's id: MZ.gameId, from the program as the IPL read it) > PAD_DEFAULT
   const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'BREAK', w: 2 }]] };
-  const PAD_PRESETS = {
-    gdab811b8: { name: 'XELA BLADE', rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }, { k: 'CR', l: '撃つ' }], [{ k: 'P', l: 'ポーズ' }]] },
+  const PAD_PRESETS = {   // the author's own games (2026-11-29, the author's choice): the pad sends the ten-key in all of them
+    gdab811b8: { name: 'XELA BLADE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }, { k: 'CR', l: '撃つ' }], [{ k: 'P', l: 'ポーズ' }]] },
     g2c333eaf: { name: 'リーベル戦記', num: true, rows: [[{ k: 'SPACE', l: '決定', w: 2 }, { k: 'テ5', l: '取消' }], ['CR', 'テ0']] },
+    gc9d8824f: { name: 'WIREGATE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }], [{ k: 'P', l: 'ポーズ' }, { k: 'Z', l: '音' }]] },
+    // a race: left / right only, so a finger a little off does not press up / down too (RACE038 reads accelerate = SPACE, Z, up;
+    //   brake = X, down; steer = left / right, ten-key 4 / 6; its title says "SPACE/Z ACCEL  X BRAKE")
+    g8cd9b60e: { name: 'LIMIT OVER', num: true, pad: 'lr', rows: [[{ k: 'SPACE', l: 'アクセル', w: 2 }], [{ k: 'X', l: 'ブレーキ' }, { k: 'P', l: 'ポーズ' }]] },
   };
   const PADKEY = 'mz2k-pads';
   const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
@@ -255,7 +260,7 @@
     const prof = padProfile();
     const hint = document.createElement('span'); hint.className = 'hint';
     hint.textContent = (padEdit ? '編集中: ボタンを押すとキーを選べます。＋ でボタンを足します。' : '押している間だけ MZ のキーが押されます。') +
-      '十字は ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。このゲームのキー: ' +
+      ({ wheel: '十字は ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? 'テンキー 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
       { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
     tabs.appendChild(hint);
     const eb = document.createElement('button'); eb.className = 'padEdit' + (padEdit ? ' on' : ''); eb.textContent = padEdit ? '✓ 編集を終わる' : '✎ 編集';
@@ -271,6 +276,11 @@
       sel.value = prof.p.num === undefined ? '' : prof.p.num ? 'n' : 'a';
       sel.addEventListener('change', () => padSetOwn(c => { if (sel.value === '') delete c.num; else c.num = sel.value === 'n'; }));
       bar.appendChild(sel);
+      const shp = document.createElement('select');
+      shp.innerHTML = '<option value="wheel">形: 十字(ホイール)</option><option value="lr">形: 左右だけ</option><option value="none">形: なし(ボタンだけ)</option>';
+      shp.value = prof.p.pad || 'wheel';
+      shp.addEventListener('change', () => padSetOwn(c => { if (shp.value === 'wheel') delete c.pad; else c.pad = shp.value; }));
+      bar.appendChild(shp);
       const addRow = document.createElement('button'); addRow.textContent = '＋ 行を足す'; addRow.disabled = prof.p.rows.length >= 4;
       addRow.addEventListener('click', () => padPick('新しい行のボタンのキー', null, k => { if (k) padSetOwn(c => c.rows.push([k])); }));
       bar.appendChild(addRow);
@@ -304,7 +314,20 @@
     dp.addEventListener('pointermove', e => { if (dpDown) setDir(dirAt(e)); });
     const dup = () => { dpDown = false; setDir(''); };
     dp.addEventListener('pointerup', dup); dp.addEventListener('pointercancel', dup); dp.addEventListener('lostpointercapture', dup);
-    pb.appendChild(dp);
+    const shape = prof.p.pad || 'wheel';
+    if (shape === 'wheel') pb.appendChild(dp);
+    else if (shape === 'lr') {   // left / right only: two big buttons
+      const lr = document.createElement('div'); lr.className = 'lrpad';
+      for (const c of 'lr') {
+        const b = document.createElement('span'); b.className = 'k lr'; b.textContent = c === 'l' ? '◀' : '▶';
+        b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } b.classList.add('on'); press(dkeys[c](), true); });
+        const up = e => { if (!b.classList.contains('on')) return; e.preventDefault(); b.classList.remove('on'); press(dkeys[c](), false); };
+        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+        b.addEventListener('contextmenu', e => e.preventDefault());
+        lr.appendChild(b);
+      }
+      pb.appendChild(lr);
+    }
     const side = document.createElement('div'); side.className = 'side' + (padEdit ? ' editing' : '');
     let zl = null;
     prof.p.rows.forEach((row, ri) => {
