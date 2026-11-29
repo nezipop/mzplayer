@@ -128,9 +128,9 @@
       return out;
     }
     // after the IPL (done without the ROM) read up to record rec - 1: leave the head and registers there
-    afterBoot(rec) {
+    afterBoot(rec, drive) {
       const last = Math.max(0, rec - 1), c = last >> 5;
-      this.cyl[0] = c; this.trackReg = c; this.sector = (last & 15) + 2; this.side = (last >> 4) & 1;
+      this.cyl[drive || 0] = c; this.trackReg = c; this.sector = (last & 15) + 2; this.side = (last >> 4) & 1;
       this.status = 0; this.motor = 0; this.buf = null;
     }
     find(r) {

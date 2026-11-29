@@ -245,24 +245,34 @@
       this.cpu.reset();
       this.dirty = true;
       if (this.onreset) this.onreset('ipl');
+      this.iplMenu = 0;
       if (!this.iplRom) this.iplPending = true;   // done at the next run (after the disks / tape are set)
     }
 
     // ---- what the IPL does, without the ROM (the same steps as the real one; see MZPLAYER_START.md) ----
-    iplBoot() {
-      this.iplPending = false;
-      const out = (p, v) => this.outp(p, v);
-      out(0xE3, 0x82); out(0xE2, 0x58); this.cpu.sp = 0xFFE0;
-      out(0xE0, 0xF7); out(0xE0, 0xFF);
-      out(0xF6, 0); out(0xF4, 0); out(0xF7, 1); out(0xF5, 7);
-      this.txt.fill(0, 0, 0x800);
-      for (let p = 0; p < 3; p++) this.gram[p].fill(0, 0, this.is80b ? 8000 : 16000);
+    //   drive: the drive to start from (the MZ-80B's "Drive No? (1-4)"; chosen = picked there, so no tape instead).  The MZ-80B's messages, their places and its menu
+    //   follow the MZ-80B IPL ROM (read 2026-11-29); the MZ-2000's menu is not checked against its ROM yet
+    iplBoot(drive, chosen) {
+      drive = drive || 0;
+      this.iplPending = false; this.iplMenu = 0;
+      const out = (p, v) => this.outp(p, v), b = this.is80b;
+      if (b) {   // the MZ-80B IPL: E0h rests at 12h (its tape lines are high pulses), F4h = 0 (no graphics shown);
+                 //   it clears D000h-FFFFh with the window open: the text and graphics plane 1 only
+        out(0xE3, 0x82); out(0xE2, 0x58); out(0xE0, 0x12); out(0xF4, 0); this.cpu.sp = 0xFFE0;
+        this.txt.fill(0, 0, 0x800); this.gram[0].fill(0, 0, 8000);
+      } else {
+        out(0xE3, 0x82); out(0xE2, 0x58); this.cpu.sp = 0xFFE0;
+        out(0xE0, 0xF7); out(0xE0, 0xFF);
+        out(0xF6, 0); out(0xF4, 0); out(0xF7, 1); out(0xF5, 7);
+        this.txt.fill(0, 0, 0x800);
+        for (let p = 0; p < 3; p++) this.gram[p].fill(0, 0, 16000);
+      }
       out(0xE8, 0x13);
       const wantTape = (this.keys[4] & 0x08) && this.tape && this.tape.loaded();   // C held: the cassette
-      const r0 = !wantTape && this.fdc.hasDisk(0) ? this.fdc.record(0, 0) : null;
+      const r0 = !wantTape && this.fdc.hasDisk(drive) ? this.fdc.record(drive, 0) : null;
       if (r0 && r0[0] === 1 && String.fromCharCode.apply(null, r0.subarray(1, 6)) === 'IPLPR') {
         this.ram.set(r0, 0x4F00);            // the IPL reads record 0 to CF00h (8000h-based in the IPL map)
-        this.message(0, 'IPL is loading');
+        this.message(0, 'IPL is loading', false, true);
         let name = ''; for (let i = 7; i < 17; i++) { name += String.fromCharCode(r0[i]); this.txt[16 + i - 7] = r0[i]; }
         const size = r0[0x14] | (r0[0x15] << 8);
         let rec = r0[0x1E] | (r0[0x1F] << 8);
@@ -273,21 +283,53 @@
           this.ram[w + 4] = tr; this.ram[w + 5] = sec; this.ram[w + 2] = size & 0xff; this.ram[w + 3] = size >> 8;
           for (let k = 0; k < nsec; k++) if (++sec === 17) { sec = 1; tr++; }
           this.ram[w] = tr; this.ram[w + 1] = sec;
-          this.ram.fill(0, w + 6, w + 11); this.ram[w + 11] = 0x0A; this.ram[w + 12] = 0;
+          this.ram.fill(0, w + 6, w + 11); this.ram[w + 11] = 0x0A; this.ram[w + 12] = drive;
         }
         for (let n = 0; n < size && n < 0x7FE0; n += 256, rec++) {
-          const r = this.fdc.record(0, rec);
+          const r = this.fdc.record(drive, rec);
           this.ram.set(r.subarray(0, Math.min(256, 0x8000 - n)), n);   // CPU 8000h + n in the IPL map (whole sectors, as the IPL reads them)
         }
         this.bootName = name.replace(/[\r\0].*$/, '').trim();
-        this.bootInfo = { size, load: r0[0x16] | (r0[0x17] << 8), exe: r0[0x18] | (r0[0x19] << 8), from: 'disk' };
-        this.fdc.afterBoot(rec);
+        this.bootInfo = { size, load: r0[0x16] | (r0[0x17] << 8), exe: r0[0x18] | (r0[0x19] << 8), from: 'disk', drive };
+        this.fdc.afterBoot(rec, drive);
         out(0xE3, 0x03);     // NST: normal map + CPU reset
         return true;
       }
-      if (this.tape && this.tape.loaded()) { this.tape.iplBoot(this); return true; }
-      this.message(0, this.fdc.hasDisk(0) ? 'This disk is not master' : 'Make ready FD or CMT');
+      // no boot disk: a tape is started at once (a convenience: the real IPLs wait for C)
+      if ((!r0 && !chosen) || wantTape) { if (this.tape && this.tape.loaded()) return this.iplTape(); }
+      if (b) {
+        if (r0) this.message(7, 'This diskette is not master', false, true);
+        else this.message(10, 'Make ready FD', false, true);
+        this.iplShowMenu();
+        return false;
+      }
+      this.message(0, this.fdc.hasDisk(drive) ? 'This disk is not master' : 'Make ready FD or CMT');
       return false;
+    }
+    // the tape, as the IPL starts it (Tape.iplBoot); on the MZ-80B an error brings the menu back
+    iplTape() {
+      if (this.tape.iplBoot(this)) return true;
+      if (this.is80b) this.iplShowMenu();
+      return false;
+    }
+    // the MZ-80B IPL's menu (no boot disk): F = a floppy (then "Drive No? (1-4)"), C = the cassette.  Shown over what is on
+    //   the screen.  The keys are watched in run() (iplPoll)
+    iplShowMenu() {
+      this.message(90, 'Press F or C'); this.message(171, 'F:Floppy diskette'); this.message(211, 'C:Cassette tape');
+      this.iplMenu = 1;
+    }
+    iplPoll() {
+      const k = this.keys;
+      if (this.iplMenu === 1) {
+        if (k[4] & 0x08) {                                   // C
+          if (this.tape && this.tape.loaded()) { this.iplMenu = 0; this.iplTape(); }
+          else { this.message(10, 'Make ready CMT', false, true); this.iplMenu = 3; }
+        } else if (k[4] & 0x40) { this.message(10, 'Drive No? (1-4)', false, true); this.iplMenu = 2; }   // F
+      } else if (this.iplMenu === 2) {
+        for (let d = 0; d < 4; d++) if ((k[8] | k[2]) & (2 << d)) { this.iplMenu = 0; this.iplBoot(d, true); return; }   // 1-4 (main keys or the ten-key pad)
+      } else if (this.iplMenu === 3) {
+        if (this.tape && this.tape.loaded()) { this.iplMenu = 0; this.iplTape(); }
+      }
     }
     // ---- files on a disk that is not a boot disk (the Disk BASIC directory: records 16-23, 32 bytes an entry) ----
     // returns [{ mode, name, size, load, exec, rec }]; mode 1 = machine-language program (OBJ)
@@ -327,7 +369,8 @@
       if (load >= 0x2000) this.cpu.sp = load;
       this.dirty = true;
     }
-    message(col, s, raw) {
+    message(col, s, raw, clear) {
+      if (clear) this.txt.fill(0, 0, 0x800);
       for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (raw && (c === 13 || c === 0)) break; this.txt[col + i] = c; }
       this.dirty = true;
     }
@@ -335,6 +378,7 @@
     // run for dt T states
     run(dt) {
       if (this.iplPending) this.iplBoot();
+      if (this.iplMenu && this.iplMode && !this.iplRom) this.iplPoll();
       // the IPL ROM is reading a tape whose file is not made for the IPL (another load address, or longer than it can read:
       // it would write over its own work at FFE0h, or over a monitor already in memory): once the header is in, the file
       // is put where its header says and started, as the player's own IPL does
@@ -353,7 +397,7 @@
     loadSnapshot(buf, start) {
       const d = new Uint8Array(buf);
       this.ram.set(d.subarray(0, 65536));
-      this.iplPending = false; this.iplResetAt = -1;
+      this.iplPending = false; this.iplResetAt = -1; this.iplMenu = 0;
       this.iplMode = false; this.cpu.reset(); this.dirty = true;
       if (start) this.cpu.pc = start & 0xffff;
     }

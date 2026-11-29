@@ -211,10 +211,12 @@
       // the next file from where the head is
       while (i < tr.fileAt.length && tr.fileAt[i] + 1 < this.pos) i++;
       const f = this.files[i];
-      if (!f) { mz.message(0, 'Loading error'); return false; }
+      const b = mz.is80b;   // the MZ-80B IPL's messages and places (its ROM, read 2026-11-29)
+      if (!f) { mz.message(b ? 10 : 0, 'Loading error', false, b); return false; }
       mz.ram.set(f.header, 0x4F00);                // CF00h in the IPL map
-      if (f.attr !== 1) { mz.message(0, 'File mode error'); return false; }
-      mz.message(0, 'IPL is loading');
+      if (f.attr !== 1) { mz.message(b ? 10 : 0, 'File mode error', false, b); return false; }
+      mz.message(0, 'IPL is loading', false, b);
+      if (b) for (let k = 0; k < 16; k++) mz.txt[16 + k] = f.header[1 + k];   // the MZ-80B shows the 16 bytes of the name as they are
       // The IPL rewinds the tape after loading (REW): the head is at the end of the file and starts winding back.  A program
       //   that goes on reading the tape (its own loader, F2 GRAND PRIX) presses STOP / PLAY at once and goes on from
       //   there; otherwise PLAY later finds the tape wound back to the start (endWind).
