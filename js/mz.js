@@ -23,7 +23,12 @@
   const LINES = 284, VIS_LINES = 200;  // 200 shown, 84 in the vertical blanking
   const FRAME_T = LINE_T * LINES;      // 67876 T, about 59 Hz
   const HVIS_T = 163;                  // the shown part of a line (E1h bit 0 is 1 in the rest, and in the vertical blanking).
-                                       //   V-RAM waits use the same: G-RAM LDIR / reads / writes slow to about 0.55 (XEL's real MZ-2200: 0.57)
+                                       //   V-RAM waits end at the same point of a line
+  const WAIT_LINES = 188;              // the lines whose V-RAM accesses wait (the other 96 lines do not), fitted to VRAMTEST on a real
+                                       //   MZ-2000 (2026-11-29: G-RAM LDDR 0485 / 047E / 0486 against RAM 07BB; with waits in all 200
+                                       //   shown lines it was 044F / 044B / 044B, and moving the wait's end inside a line only jumps
+                                       //   between 4 and 5 bytes a line).  This gives 0484 / 047F / 047F, and XEL's real MZ-2200 LDIR
+                                       //   0.576 (real 0.575), reads / writes 0.555 (real 0.57).  Which 12 shown lines are free is not known (△)
 
   class MZ {
     constructor(opt) {
@@ -54,7 +59,7 @@
       this.e8 = 0; this.f4 = 0; this.f5 = 7; this.f6 = 0; this.f7 = 0;
       this.iplMode = true;
       this.vramWait = opt.vramWait !== false; this.waitT = 0;
-      this.lineT = opt.lineT || LINE_T; this.lines = opt.lines || LINES; this.hvisT = opt.hvisT || HVIS_T;   // screen timing
+      this.lineT = opt.lineT || LINE_T; this.lines = opt.lines || LINES; this.hvisT = opt.hvisT || HVIS_T; this.waitLines = opt.waitLines || WAIT_LINES;   // screen timing
       this.iplResetAt = -1;                    // the time a BST (PC3 = 0) turns into an IPL reset
       const Tape = g.Tape || require('./tape.js').Tape;
       this.tape = new Tape();
@@ -134,11 +139,12 @@
     }
 
     // ---- the V-RAM wait: while a line is being shown, a V-RAM access waits for its horizontal blanking;
-    //      in the vertical blanking there is no wait (the rule DK's model matched the real MZ-2000 with, to 0.3 %) ----
+    //      in the vertical blanking there is no wait (the rule DK's model matched the real MZ-2000 with, to 0.3 %).
+    //      Only the first WAIT_LINES lines wait (VRAMTEST) ----
     vwait() {
       if (!this.vramWait) return;
       const c = this.cpu, L = this.lineT, f = c.t % (L * this.lines), line = (f / L) | 0;
-      if (line >= VIS_LINES) return;
+      if (line >= this.waitLines) return;
       const h = f - line * L;
       const hv = this.hvisT;
       if (h < hv) { const w = hv - h; c.t += w; this.waitT += w; }
