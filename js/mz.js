@@ -418,6 +418,35 @@
       this.iplMode = false; this.cpu.reset(); this.dirty = true;
       if (start) this.cpu.pc = start & 0xffff;
     }
+    // EmuZ-2000 TF-Edition's own state save (.mze, 143376 bytes; read from two files saved at BASIC's Ready, 2026-11-29):
+    //   "EMUZ", then EmuZ's own data (mostly its internal memory, much of it host addresses); 1000h- the 64 KB of RAM,
+    //   11000h- the text V-RAM (4 KB), 12000h / 16000h / 1A000h- the 3 G-RAM planes (16 KB each), 23000h "INFO".
+    //   Registers at 8D4h: 10 pairs (little endian), SP at 8E8h, PC at 8EAh, R, then IFF1 / IFF2 / IM at 8EEh-8F0h.
+    //   SP / PC / IFF / IM fit both files; which pair is which is a guess (the first pair's high byte fits B, the second D).
+    //   E8h is at FF2h (63h in an 80-column file, 43h in a 40-column one).  The other ports are not found in the file: they
+    //   are those of MZ-1Z002 at Ready; the planes are shown if they hold anything.
+    static isMze(d) { return d.length >= 0x1e000 && d[0] === 0x45 && d[1] === 0x4d && d[2] === 0x55 && d[3] === 0x5a; }
+    loadMze(buf) {
+      const d = new Uint8Array(buf), w = o => d[o] | (d[o + 1] << 8);
+      this.ram.set(d.subarray(0x1000, 0x11000));
+      this.txt.set(d.subarray(0x11000, 0x12000));
+      let any = false;
+      for (let p = 0; p < 3; p++) {
+        const g = d.subarray(0x12000 + p * 0x4000, 0x12000 + p * 0x4000 + this.gram[p].length);
+        this.gram[p].set(g); if (!any) any = g.some(v => v);
+      }
+      this.iplPending = false; this.iplResetAt = -1; this.iplMenu = 0; this.iplMode = false;
+      this.pa = 0xff; this.pc = 0x58; this.ppiMode = 0x82;
+      this.e8 = d[0xff2] & 0x7f; this.f4 = 0; this.f5 = 7; this.f6 = any ? 7 : 0; this.f7 = 1;
+      const c = this.cpu; c.reset();
+      const pr = (i, hi, lo) => { const v = w(0x8d4 + i * 2); c[hi] = v >> 8; c[lo] = v & 0xff; };
+      pr(0, 'b', 'c'); pr(1, 'd', 'e'); pr(2, 'h', 'l'); pr(3, 'a', 'f');
+      pr(4, 'b_', 'c_'); pr(5, 'd_', 'e_'); pr(6, 'h_', 'l_'); pr(7, 'a_', 'f_');
+      c.ix = w(0x8e4); c.iy = w(0x8e6); c.sp = w(0x8e8); c.pc = w(0x8ea); c.r = d[0x8ec] & 0xff;
+      c.iff1 = d[0x8ee] ? 1 : 0; c.iff2 = d[0x8ef] ? 1 : 0; c.im = d[0x8f0] & 3;
+      this.gameId = MZ.sig(this.ram.subarray(0, 0x1000));
+      this.bootName = null; this.dirty = true;
+    }
     key(row, mask, down) { if (down) this.keys[row] |= mask; else this.keys[row] &= ~mask; }
 
     // ---- the screen: 640 x 400 RGBA (Uint32Array, little endian ABGR) ----

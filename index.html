@@ -222,7 +222,7 @@
     <summary><h2>使い方</h2></summary>
     <ol class="note" style="padding-left:1.4em">
       <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
-        ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
+        ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、EmuZ-2000 TF-Edition のステート = MZE(保存したときの続きから。機種は MZ-2200 になります)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
       <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(×1 のときだけ音が出ます)。ディスクがあればディスクから、無ければテープから起動します。</li>
       <li><b>BASIC が要るソフト</b>: お手持ちの BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
@@ -241,16 +241,16 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611291252"></script>
-<script src="js/fdc.js?v=202611291252"></script>
-<script src="js/pit8253.js?v=202611291252"></script>
-<script src="js/tape.js?v=202611291252"></script>
-<script src="js/mz.js?v=202611291252"></script>
-<script src="js/audio.js?v=202611291252"></script>
-<script src="js/font16.js?v=202611291252"></script>
-<script src="js/keymap.js?v=202611291252"></script>
-<script src="js/store.js?v=202611291252"></script>
-<script src="js/state.js?v=202611291252"></script>
-<script src="js/ui.js?v=202611291252"></script>
+<script src="js/z80.js?v=202611291310"></script>
+<script src="js/fdc.js?v=202611291310"></script>
+<script src="js/pit8253.js?v=202611291310"></script>
+<script src="js/tape.js?v=202611291310"></script>
+<script src="js/mz.js?v=202611291310"></script>
+<script src="js/audio.js?v=202611291310"></script>
+<script src="js/font16.js?v=202611291310"></script>
+<script src="js/keymap.js?v=202611291310"></script>
+<script src="js/store.js?v=202611291310"></script>
+<script src="js/state.js?v=202611291310"></script>
+<script src="js/ui.js?v=202611291310"></script>
 </body>
 </html>
