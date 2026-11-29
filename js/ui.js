@@ -205,9 +205,9 @@
     gdab811b8: { name: 'XELA BLADE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }, { k: 'CR', l: '撃つ' }], [{ k: 'P', l: 'ポーズ' }]] },
     g2c333eaf: { name: 'リーベル戦記', num: true, rows: [[{ k: 'SPACE', l: '決定', w: 2 }, { k: 'テ5', l: '取消' }], ['CR', 'テ0']] },
     gc9d8824f: { name: 'WIREGATE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }], [{ k: 'P', l: 'ポーズ' }, { k: 'Z', l: '音' }]] },
-    // a race: left / right only, so a finger a little off does not press up / down too (RACE038 reads accelerate = SPACE, Z, up;
+    // a race: left / right only, so a finger a little off does not press up / down too (RACE041, as RACE038: it reads accelerate = SPACE, Z, up;
     //   brake = X, down; steer = left / right, ten-key 4 / 6; its title says "SPACE/Z ACCEL  X BRAKE")
-    g8cd9b60e: { name: 'LIMIT OVER', num: true, pad: 'lr', rows: [[{ k: 'SPACE', l: 'アクセル', w: 2 }], [{ k: 'X', l: 'ブレーキ' }, { k: 'P', l: 'ポーズ' }]] },
+    g835734b9: { name: 'LIMIT OVER', num: true, pad: 'lr', rows: [[{ k: 'SPACE', l: 'アクセル', w: 2 }], [{ k: 'X', l: 'ブレーキ' }, { k: 'P', l: 'ポーズ' }]] },
   };
   const PADKEY = 'mz2k-pads';
   const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
