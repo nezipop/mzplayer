@@ -81,6 +81,15 @@
   #osk .dpad.on-u .u, #osk .dpad.on-d .d, #osk .dpad.on-l .l, #osk .dpad.on-r .r { color: var(--acc); }
   #osk .side { flex: 1 1 auto; min-width: 0; }
   #osk .side .k { height: 48px; font-size: 14px; }
+  #osk .padEdit { margin-left: auto; } #osk .padEdit.on { background: #3a3218; border-color: #b8962f; }
+  #osk .padbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; } #osk .padbar select, #osk .padbar button { font-size: 13px; }
+  #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); flex: 0 0 42px; }
+  #padPick { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 21; }
+  #padPick .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: calc(100% - 24px); max-width: 560px; max-height: calc(100% - 24px); overflow: auto; }
+  #padPick p { margin: 0 0 8px; } #padPick .grid { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  #padPick .grid button { min-width: 44px; padding: 6px 4px; font-size: 13px; } #padPick .grid button.on { background: var(--on); border-color: #3f9a64; }
+  #padPick label { display: block; margin-bottom: 10px; font-size: 13px; } #padPick input { width: 8em; padding: 6px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; }
+  #padPick .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   .note { color: var(--dim); font-size: 12px; }
   #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
   #dlg[hidden] { display: none; }
@@ -211,16 +220,16 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611290329"></script>
-<script src="js/fdc.js?v=202611290329"></script>
-<script src="js/pit8253.js?v=202611290329"></script>
-<script src="js/tape.js?v=202611290329"></script>
-<script src="js/mz.js?v=202611290329"></script>
-<script src="js/audio.js?v=202611290329"></script>
-<script src="js/font16.js?v=202611290329"></script>
-<script src="js/keymap.js?v=202611290329"></script>
-<script src="js/store.js?v=202611290329"></script>
-<script src="js/state.js?v=202611290329"></script>
-<script src="js/ui.js?v=202611290329"></script>
+<script src="js/z80.js?v=202611290341"></script>
+<script src="js/fdc.js?v=202611290341"></script>
+<script src="js/pit8253.js?v=202611290341"></script>
+<script src="js/tape.js?v=202611290341"></script>
+<script src="js/mz.js?v=202611290341"></script>
+<script src="js/audio.js?v=202611290341"></script>
+<script src="js/font16.js?v=202611290341"></script>
+<script src="js/keymap.js?v=202611290341"></script>
+<script src="js/store.js?v=202611290341"></script>
+<script src="js/state.js?v=202611290341"></script>
+<script src="js/ui.js?v=202611290341"></script>
 </body>
 </html>
