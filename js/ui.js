@@ -439,6 +439,7 @@
   function kindOf(name, bytes) {
     const n = name.toLowerCase();
     if (window.MZState.isState(bytes)) return 'state';
+    if (window.MZ.isMze(bytes)) return 'mze';
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
     if (/\.cas$/.test(n)) return 'cas';
@@ -454,6 +455,12 @@
     for (const f of list) {
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
       if (kind === 'state') { await loadState(bytes); continue; }
+      if (kind === 'mze') {   // EmuZ-2000 TF-Edition's state: MZ-2000 / MZ-2200 only
+        if (set.model === 'mz80b') { set.model = 'mz2200'; $('model').value = set.model; saveSet(); }
+        const nm = f.name.replace(/\.\w+$/, '');
+        start(() => { mz.loadMze(bytes); mz.bootName = nm; });
+        continue;
+      }
       if (kind === 'disk') await insertDisk(opt.drive !== undefined ? opt.drive : freeDrive(), f.name, bytes, false);
       else if (kind === 'wav' || kind === 'cas') {
         // a recording becomes MZT; a .cas BASIC's pulses cannot be found in (its own loader) goes in as the recording itself
