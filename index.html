@@ -28,6 +28,22 @@
   button, select, label.btn { background: #222832; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
   button:hover, label.btn:hover { border-color: #5a6575; }
   button.on, select.on { background: var(--on); border-color: #3f9a64; }
+  /* paused: shown only outside the MZ's screen (the screen itself stays as it is, for screenshots) */
+  button.pauseOn, #osk .k.pauseOn { background: #5a4a12; border-color: #e0b830; color: #ffe27a; }
+  #screenWrap.paused { border-color: #e0b830; box-shadow: 0 0 0 2px #e0b830; }
+  #pauseBadge { color: #ffe27a; background: #3d3410; border: 1px solid #e0b830; border-radius: 6px; padding: 1px 8px; font-size: 13px; margin-left: auto; }
+  #pauseBadge[hidden] { display: none; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #222832; border: 1px solid #5a6575; border-radius: 8px; padding: 8px 14px; z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #toast[hidden] { display: none; }
+  .srow { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #20252c; }
+  .srow:first-of-type { border-top: 0; }
+  .srow .thumb { width: 96px; aspect-ratio: 8 / 5; background: #000; border: 1px solid var(--line); border-radius: 4px; display: block; object-fit: fill; }
+  .srow .thumb.none { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 11px; }
+  .srow .info { min-width: 0; color: var(--dim); font-size: 13px; }
+  .srow .info b { color: var(--ink); font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .srow .acts button { padding: 4px 8px; font-size: 13px; }
+  @media (max-width: 600px) { .srow { grid-template-columns: 96px 1fr; } .srow .acts { grid-column: 1 / -1; justify-content: flex-start; } }
   button:disabled { opacity: .45; cursor: default; }
   .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #20252c; }
   .row:first-of-type { border-top: 0; }
@@ -82,6 +98,7 @@
 <header>
   <h1>MZ-2K Player <small>MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</small></h1>
   <small>ディスク(D88・DSK)・テープ(MZT・MTW・録音の WAV)をブラウザで動かします。ROM と BASIC はお手持ちのものを読み込んでください</small>
+  <span id="pauseBadge" hidden>⏸ 一時停止中</span>
 </header>
 <main>
   <div id="screenWrap">
@@ -89,6 +106,7 @@
     <div id="msg"></div>
   </div>
   <div id="osk"></div>
+  <div id="toast" hidden></div>
 
   <div class="bar">
     <select id="model" title="機種">
@@ -104,6 +122,8 @@
       <option value="8">×8</option>
       <option value="16">×16</option>
     </select>
+    <button id="pause" title="一時停止 / 再開(Ctrl+Shift+P)">一時停止</button>
+    <button id="shot" title="MZ の画面だけを PNG で保存">画面を保存</button>
     <button id="sound">音 あり</button>
     <input id="vol" type="range" min="0" max="100" value="50" title="音量" style="width:90px">
     <label class="btn">ファイルを開く<input id="file" type="file" multiple hidden></label>
@@ -133,6 +153,8 @@
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
       <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
       <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄で読み込むと本物で起動します。</li>
+      <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を保存</b>で MZ の画面だけを PNG にできます。</li>
+      <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(クイック 1 つ + スロット 3 つ、Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
       <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「キー全部」= MZ のキー)。</li>
     </ol>
     <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません。</p>
@@ -154,6 +176,14 @@
       </span>
     </div>
     <div class="note">テープが回っている間は自動で早送りします。BASIC が要るソフトは、BASIC の MZT とソフトの MZT を両方入れると 1 本のテープとしてつながります(BASIC が先)。</div>
+  </div>
+
+  <div class="card">
+    <h2>ステート(その瞬間の MZ を丸ごと保存・読み込み)</h2>
+    <div id="states"></div>
+    <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
+    <div class="note">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
+      保存先はこのブラウザの中か、「書き出す」で作るファイル(.mz2ks)だけで、どこにも送りません。ファイルは「ファイルを開く」に入れても読み込めます。</div>
   </div>
 
   <div class="card">
@@ -180,15 +210,16 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611282032"></script>
-<script src="js/fdc.js?v=202611282032"></script>
-<script src="js/pit8253.js?v=202611282032"></script>
-<script src="js/tape.js?v=202611282032"></script>
-<script src="js/mz.js?v=202611282032"></script>
-<script src="js/audio.js?v=202611282032"></script>
-<script src="js/font16.js?v=202611282032"></script>
-<script src="js/keymap.js?v=202611282032"></script>
-<script src="js/store.js?v=202611282032"></script>
-<script src="js/ui.js?v=202611282032"></script>
+<script src="js/z80.js?v=202611290125"></script>
+<script src="js/fdc.js?v=202611290125"></script>
+<script src="js/pit8253.js?v=202611290125"></script>
+<script src="js/tape.js?v=202611290125"></script>
+<script src="js/mz.js?v=202611290125"></script>
+<script src="js/audio.js?v=202611290125"></script>
+<script src="js/font16.js?v=202611290125"></script>
+<script src="js/keymap.js?v=202611290125"></script>
+<script src="js/store.js?v=202611290125"></script>
+<script src="js/state.js?v=202611290125"></script>
+<script src="js/ui.js?v=202611290125"></script>
 </body>
 </html>

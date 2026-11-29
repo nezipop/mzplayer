@@ -7,7 +7,7 @@
   const src = document.createElement('canvas'); src.width = 640; src.height = 400;
   const sctx = src.getContext('2d'), img = sctx.createImageData(640, 400), out32 = new Uint32Array(img.data.buffer);
   const big = document.createElement('canvas'), bctx = big.getContext('2d');
-  const msg = $('msg');
+  const msg = $('msg'), baseTitle = document.title;
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
@@ -17,7 +17,7 @@
 
   // ---- what is loaded ----
   const media = { drives: [null, null, null, null], tape: [], ipl: null, font: null };   // drive: { name, key, bytes }
-  let mz = null, running = false, speed = 1, last = 0, synced = false;
+  let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
   window.mzAudio = audio;   // for looking inside from the console
   // how far the sound is made ahead of what is heard (seconds).  The picture shows the newest state, so the sound comes
@@ -26,19 +26,23 @@
   let lead = LEAD_MIN, lastUnder = 0, calmSince = 0;
 
   // ---- the machine ----
-  function build() {
-    mz = new window.MZ({ model: set.model, ipl: media.ipl, vramWait: set.vwait, seed: (Date.now() & 0x7fffffff) | 1 });
-    media.drives.forEach((d, i) => { if (d) mz.fdc.insert(i, d.bytes, d.name); });
+  function build(st, ipl) {
+    mz = new window.MZ({ model: set.model, planes: st ? st.meta.planes : undefined, ipl: st ? ipl : media.ipl, vramWait: set.vwait, seed: (Date.now() & 0x7fffffff) | 1 });
+    if (st) window.MZState.apply(mz, st);
+    else {
+      media.drives.forEach((d, i) => { if (d) mz.fdc.insert(i, d.bytes, d.name); });
+      if (media.tape.length) { media.tape.forEach((t, i) => mz.tape.load(t.bytes, i > 0)); }
+    }
     mz.fdc.onwrite = drive => diskWritten(drive);
-    if (media.tape.length) { media.tape.forEach((t, i) => mz.tape.load(t.bytes, i > 0)); }
     mz.tape.onsave = () => { $('tapeSave').disabled = false; };
     mz.tape.onchange = () => showTape();
     mz.onspeaker = (t, v) => audio.write(t, v);
     window.mz = mz;   // for looking inside from the console
     audio.stop(); audio.level = 0; synced = false;
   }
-  function powerOn() {
-    build(); held.clear(); syncKeys(); draw(); showDrives(); showTape();
+  function powerOn(st, ipl) {
+    if (!st) setPaused(false);
+    build(st, ipl); held.clear(); osk.clear(); syncKeys(); draw(); showDrives(); showTape();
     running = true; last = performance.now();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
     canvas.focus();
@@ -87,6 +91,7 @@
   function frame(now) {
     if (!running) { looping = false; return; }
     const dt = Math.min(now - last, 50); last = now;
+    if (paused) { if (mz.dirty) draw(); requestAnimationFrame(frame); return; }
     try {
       if (soundNow()) {
         if (!synced) { audio.resync(mz.cpu.t); synced = true; }
@@ -123,6 +128,13 @@
   }
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
   window.addEventListener('keydown', e => {
+    // the player's own keys: Ctrl+Shift+P pause, Ctrl+Shift+S / L quick state save / load (not sent to the MZ)
+    if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && /^Key[PSL]$/.test(e.code) && $('dlg').hidden) {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) { if (e.code === 'KeyP') togglePause(); else if (e.code === 'KeyS') saveSlot('q'); else loadSlot('q'); }
+      return;
+    }
+    if (paused) return;   // paused: the MZ gets no keys
     if (typing(e) || e.metaKey || !$('dlg').hidden) return;
     if (!KEYS.lookup(e.code, set.arrowNum)) return;
     e.preventDefault(); held.add(e.code); syncKeys();
@@ -138,7 +150,7 @@
   KEYS.NAMES.forEach((r, row) => r.forEach((n, bit) => { if (n && !(n in nameToRB)) nameToRB[n] = row * 8 + bit; }));
   const STICKY = { SHIFT: 1, 'カナ': 1, GRPH: 1 };
   const sticky = new Set();
-  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
+  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
   function keyEl(n, label, grow) {
     const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
     if (grow) b.style.flexGrow = grow;
@@ -206,7 +218,11 @@
     const side = document.createElement('div'); side.className = 'side';
     side.appendChild(line([['SPACE', 'SPACE', 2], 'CR']));
     side.appendChild(line(['1', '2', '3', '4', '5']));
-    side.appendChild(line(['Z', 'X', ['BREAK', 'BREAK', 2]]));
+    const zl = line(['Z', 'X', ['BREAK', 'BREAK', 2]]);
+    const pk = document.createElement('span'); pk.className = 'k pausek'; pk.textContent = '⏸'; pk.title = '一時停止 / 再開';
+    pk.addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
+    pk.addEventListener('contextmenu', e => e.preventDefault());
+    zl.appendChild(pk); side.appendChild(zl);
     pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
     // all the keys
     const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
@@ -223,6 +239,7 @@
     tk.insertBefore(tl, tk.firstChild); kp.appendChild(tk);
     box.appendChild(kp);
     t1.click();
+    showPause();
   }
   buildOsk();
   $('oskBtn').addEventListener('click', () => { const on = $('osk').classList.toggle('show'); $('oskBtn').classList.toggle('on', on); if (on) $('screenWrap').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
@@ -256,6 +273,7 @@
   const readFile = f => f.arrayBuffer().then(b => new Uint8Array(b));
   function kindOf(name, bytes) {
     const n = name.toLowerCase();
+    if (window.MZState.isState(bytes)) return 'state';
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
     if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
@@ -269,6 +287,7 @@
     const tapes = [];
     for (const f of list) {
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
+      if (kind === 'state') { await loadState(bytes); continue; }
       if (kind === 'disk') await insertDisk(opt.drive !== undefined ? opt.drive : freeDrive(), f.name, bytes, false);
       else if (kind === 'wav') {
         const m = Tape.parseWAV(bytes);
@@ -417,7 +436,7 @@
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   $('power').addEventListener('click', () => start());
-  $('iplreset').addEventListener('click', () => { if (mz && running) { mz.iplReset(); canvas.focus(); } else start(); });
+  $('iplreset').addEventListener('click', () => { if (mz && running) { setPaused(false); mz.iplReset(); canvas.focus(); } else start(); });
   $('speed').addEventListener('change', () => {
     speed = +$('speed').value || 1;
     $('speed').classList.toggle('on', speed !== 1);
@@ -461,6 +480,150 @@
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) openFiles([...e.dataTransfer.files]); });
 
+
+  // ---- pause: the whole MZ stops (CPU, timers, tape, disk); the screen stays as it is, and the signs are outside it ----
+  function setPaused(on) {
+    if (paused === on) return;
+    paused = on;
+    if (on) { audio.stop(); synced = false; }
+    held.clear(); osk.clear(); syncKeys();
+    $('osk').querySelectorAll('.k.on').forEach(k => k.classList.remove('on'));
+    last = performance.now();
+    showPause();
+  }
+  function togglePause() { if (mz && running) setPaused(!paused); }
+  function showPause() {
+    const b = $('pause'); b.textContent = paused ? '再開 ▶' : '一時停止'; b.classList.toggle('pauseOn', paused);
+    $('screenWrap').classList.toggle('paused', paused);
+    $('pauseBadge').hidden = !paused;
+    document.title = (paused ? '⏸ ' : '') + baseTitle;
+    const k = $('osk').querySelector('.pausek'); if (k) { k.classList.toggle('pauseOn', paused); k.textContent = paused ? '▶' : '⏸'; }
+  }
+  $('pause').addEventListener('click', () => { togglePause(); canvas.focus(); });
+
+  // ---- names of saved files: ソフト名_年月日-時分秒 ----
+  function softName() {
+    const d = media.drives[0];
+    let n = d ? d.name.replace(/\.\w+$/, '') : '';
+    if (!n && mz && mz.tape.files.length && mz.tape.files[0].name) n = mz.tape.files[0].name.replace(/[\r\0].*$/, '').trim();
+    if (!n) n = { mz2000: 'MZ-2000', mz2200: 'MZ-2200', mz80b: 'MZ-80B' }[set.model] || 'MZ';
+    return n.replace(/[\/\\:*?"<>|\x00-\x1f]/g, '_').trim() || 'MZ';
+  }
+  function stamp(t) {
+    const d = new Date(t || Date.now()), p = (v, n) => String(v).padStart(n || 2, '0');
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function when(t) { const d = new Date(t), p = v => String(v).padStart(2, '0'); return d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+  const toBytes = c => new Promise(res => c.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/png'));
+
+  // ---- the screen as a PNG: 640 x 400 with square dots; with 4:3 dots 1280 x 960 (the 640 x 400 picture doubled
+  //      without blurring, then 800 -> 960 lines) ----
+  $('shot').addEventListener('click', async () => {
+    if (!mz) return;
+    draw();
+    let c = src;
+    if (!set.dots) {
+      const a = document.createElement('canvas'); a.width = 1280; a.height = 800;
+      const ac = a.getContext('2d'); ac.imageSmoothingEnabled = false; ac.drawImage(src, 0, 0, 1280, 800);
+      c = document.createElement('canvas'); c.width = 1280; c.height = 960;
+      const cc = c.getContext('2d'); cc.imageSmoothingEnabled = true; cc.imageSmoothingQuality = 'high'; cc.drawImage(a, 0, 0, 1280, 960);
+    }
+    download(softName() + '_' + stamp() + '.png', await toBytes(c));
+  });
+
+  // ---- states: a quick one (q) and slots 1-3 in this browser, and files (.mz2ks) ----
+  const SLOTS = [['q', 'クイック'], ['1', 'スロット 1'], ['2', 'スロット 2'], ['3', 'スロット 3']];
+  function thumb() {
+    const c = document.createElement('canvas'); c.width = 192; c.height = 120;
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, 192, 120);
+    return c.toDataURL('image/png');
+  }
+  async function makeState() {
+    const extra = {
+      name: softName(),
+      drives: media.drives.map((d, i) => { if (!d) return null; const dk = mz.fdc.disks[i]; return { name: d.name, key: d.key, orig: (d.saved || (dk && dk.changed)) ? d.orig : null }; }),
+      tapeNames: media.tape.map(t => t.name)
+    };
+    return { bytes: await window.MZState.save(mz, extra), name: extra.name };
+  }
+  let busy = false;
+  async function saveSlot(id) {
+    if (!mz || !running || busy) return;
+    busy = true;
+    try {
+      draw();
+      const { bytes, name } = await makeState();
+      await Store.put('state:' + id, { name, time: Date.now(), model: mz.model, thumb: thumb(), bytes });
+      flash((SLOTS.find(s => s[0] === id) || [0, ''])[1] + 'に保存しました');
+      showStates();
+    } catch (e) { ask('保存できませんでした: ' + e.message, [{ label: 'OK', value: 1 }]); }
+    busy = false;
+  }
+  async function loadSlot(id) {
+    if (busy) return;
+    const r = await Store.get('state:' + id);
+    if (!r) { flash((SLOTS.find(s => s[0] === id) || [0, ''])[1] + 'は空です'); return; }
+    await loadState(new Uint8Array(r.bytes));
+  }
+  async function exportSlot(id) {
+    const r = await Store.get('state:' + id); if (!r) return;
+    download(r.name + '_' + stamp(r.time) + '.mz2ks', new Uint8Array(r.bytes));
+  }
+  async function loadState(bytes) {
+    if (busy) return;
+    busy = true;
+    try {
+      const st = await window.MZState.read(bytes);
+      let ipl = null;
+      if (st.meta.ipl) {
+        if (media.ipl && window.MZState.hash(media.ipl) === st.meta.ipl) ipl = media.ipl;
+        else ask('このステートは IPL ROM を使っていましたが、同じ ROM が読み込まれていません。続きはそのまま動きますが、IPL リセットや電源を入れ直したときはプレイヤーの IPL で起動します。', [{ label: 'OK', value: 1 }]);
+      }
+      if (set.model !== st.meta.model) { set.model = st.meta.model; $('model').value = set.model; saveSet(); }
+      // the drives and the tape as the page shows them
+      const ex = st.extra || {}, fd = st.s.fdc.disks;
+      for (let i = 0; i < 4; i++) {
+        const d = ex.drives && ex.drives[i];
+        if (!fd[i] || !d) { media.drives[i] = null; continue; }
+        const bytes = fd[i].d88, orig = d.orig || bytes;
+        media.drives[i] = { name: d.name, key: d.key, bytes, orig, saved: !!d.orig };
+        if (d.orig) await Store.put('disk:' + d.key, bytes); else await Store.del('disk:' + d.key);
+      }
+      media.tape = (st.s.tape.src || []).map((b, i) => ({ name: (ex.tapeNames && ex.tapeNames[i]) || 'tape' + (i + 1) + '.mzt', bytes: b }));
+      saveSession();
+      if (!running) { if (set.sound) audio.start(); showMsg(''); after = null; }
+      powerOn(st, ipl);
+      $('tapeSave').disabled = !mz.tape.saved.length;
+      flash('ステートを読み込みました' + (ex.name ? '(' + ex.name + ')' : ''));
+    } catch (e) { ask('ステートを読み込めませんでした: ' + e.message, [{ label: 'OK', value: 1 }]); }
+    busy = false;
+  }
+  async function showStates() {
+    const box = $('states'), rows = [];
+    for (const [id, label] of SLOTS) {
+      const r = await Store.get('state:' + id);
+      const row = document.createElement('div'); row.className = 'srow';
+      row.innerHTML = (r ? '<img class="thumb" alt="">' : '<span class="thumb none">空</span>') +
+        '<span class="info"><b>' + esc(label) + (r ? ': ' + esc(r.name) : '') + '</b>' + (r ? esc(when(r.time)) + ' ・ ' + esc({ mz2000: 'MZ-2000', mz2200: 'MZ-2200', mz80b: 'MZ-80B' }[r.model] || r.model) + ' ・ ' + Math.max(1, Math.round(r.bytes.byteLength / 1024)) + ' KB' : '') + '</span><span class="acts"></span>';
+      if (r) row.querySelector('img').src = r.thumb;
+      const acts = row.querySelector('.acts');
+      const btn = (t, f, dis) => { const b = document.createElement('button'); b.textContent = t; b.disabled = !!dis; b.addEventListener('click', f); acts.appendChild(b); };
+      btn('保存', () => saveSlot(id));
+      btn('読み込む', () => loadSlot(id), !r);
+      btn('書き出す', () => exportSlot(id), !r);
+      btn('消す', async () => { await Store.del('state:' + id); showStates(); }, !r);
+      rows.push(row);
+    }
+    box.innerHTML = ''; rows.forEach(x => box.appendChild(x));
+  }
+  $('stateFile').addEventListener('click', () => pick(fs => { if (fs[0]) readFile(fs[0]).then(loadState); }, '.mz2ks'));
+  // a short note at the bottom of the window (not over the MZ's screen)
+  let flashTimer = 0;
+  function flash(text) {
+    const t = $('toast'); t.textContent = text; t.hidden = false;
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => { t.hidden = true; }, 1800);
+  }
+
   // ---- start: the first click or key (browsers play sound only after one) ----
   let after = null;
   function start(then) {
@@ -489,7 +652,7 @@
       for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
     }
-    showRoms(); showDrives(); showTape(); fit();
+    showRoms(); showDrives(); showTape(); showStates(); fit();
     start();
   })();
 })();
