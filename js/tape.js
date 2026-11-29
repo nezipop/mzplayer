@@ -61,7 +61,10 @@
     }
     file(f) {
       this.fileAt.push(this.total);
-      if (f.raw) { this.raw(f.raw); this.fileEnd.push(this.total); return; }
+      // a recording is followed by the gap a real tape has there (256 short, before BASIC's second copy): recordings are
+      //   often cut right after the first copy, and a loader that waits for one more edge after the last bit (MONITOR TS-2000
+      //   of BUG FIRE) would wait for ever
+      if (f.raw) { this.raw(f.raw); this.pulse(0, 256); this.fileEnd.push(this.total); return; }
       this.pulse(0, 10000); this.pulse(1, 40); this.pulse(0, 40); this.pulse(1);
       this.block(f.header); this.pulse(0, 256); this.block(f.header);
       this.pulse(0, 11000); this.pulse(1, 20); this.pulse(0, 20); this.pulse(1);
@@ -198,7 +201,14 @@
       for (const f of out) { const m = makeMZT([f]); this.saved.push(m); if (this.onsave) this.onsave(m, f); }
     }
     // a file the IPL can start as it is: read to 0000h and started at 0000h, and short enough
-    static iplStyle(f) { return (f.load === 0x0000 || f.load === 0x8000) && f.exec === 0x0000 && f.body.length <= 0x7FE0; }
+    //   Also a file whose header addresses cannot be meant (the start is not inside the body where the header puts it,
+    //   but it is inside the body read to 0000h): MONITOR TS-2000 of BUG FIRE says C000h / 0123h and is code for 0000h.
+    static iplStyle(f) {
+      if (f.body.length > 0x7FE0) return false;
+      if ((f.load === 0x0000 || f.load === 0x8000) && f.exec === 0x0000) return true;
+      const inside = f.exec >= f.load && f.exec < f.load + f.body.length;
+      return !inside && f.exec < f.body.length;
+    }
     // the file on this tape whose header is h (128 bytes, as the IPL read it)
     fileForHeader(h) {
       if (h[0] !== 1 || String.fromCharCode(h[1], h[2], h[3], h[4], h[5]) === 'IPLPR') return null;
