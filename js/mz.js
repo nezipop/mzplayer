@@ -250,8 +250,8 @@
     }
 
     // ---- what the IPL does, without the ROM (the same steps as the real one; see MZPLAYER_START.md) ----
-    //   drive: the drive to start from (the MZ-80B's "Drive No? (1-4)"; chosen = picked there, so no tape instead).  The MZ-80B's messages, their places and its menu
-    //   follow the MZ-80B IPL ROM (read 2026-11-29); the MZ-2000's menu is not checked against its ROM yet
+    //   drive: the drive to start from ("Drive No? (1-4)"; chosen = picked there, so no tape instead).  The messages, their places
+    //   and the menu follow the MZ-80B and MZ-2200 IPL ROMs (read 2026-11-29)
     iplBoot(drive, chosen) {
       drive = drive || 0;
       this.iplPending = false; this.iplMenu = 0;
@@ -297,25 +297,22 @@
       }
       // no boot disk: a tape is started at once (a convenience: the real IPLs wait for C)
       if ((!r0 && !chosen) || wantTape) { if (this.tape && this.tape.loaded()) return this.iplTape(); }
-      if (b) {
-        if (r0) this.message(7, 'This diskette is not master', false, true);
-        else this.message(10, 'Make ready FD', false, true);
-        this.iplShowMenu();
-        return false;
-      }
-      this.message(0, this.fdc.hasDisk(drive) ? 'This disk is not master' : 'Make ready FD or CMT');
+      if (r0) this.message(7, b ? 'This diskette is not master' : 'This disk is not master    ', false, true);
+      else this.message(10, 'Make ready FD', false, true);
+      this.iplShowMenu();
       return false;
     }
     // the tape, as the IPL starts it (Tape.iplBoot); on the MZ-80B an error brings the menu back
     iplTape() {
       if (this.tape.iplBoot(this)) return true;
-      if (this.is80b) this.iplShowMenu();
+      this.iplShowMenu();
       return false;
     }
-    // the MZ-80B IPL's menu (no boot disk): F = a floppy (then "Drive No? (1-4)"), C = the cassette.  Shown over what is on
-    //   the screen.  The keys are watched in run() (iplPoll)
+    // the IPL's menu (no boot disk): F = a floppy (then "Drive No? (1-4)"), C = the cassette.  Shown over what is on
+    //   the screen.  The keys are watched in run() (iplPoll).  The same on the MZ-80B and the MZ-2200 (their IPL ROMs);
+    //   the MZ-2000 is taken to be the MZ-2200's (its ROM showed "Make ready FD / Press F or C" too)
     iplShowMenu() {
-      this.message(90, 'Press F or C'); this.message(171, 'F:Floppy diskette'); this.message(211, 'C:Cassette tape');
+      this.message(90, 'Press F or C'); this.message(171, this.is80b ? 'F:Floppy diskette' : 'F:Floppy disk    '); this.message(211, 'C:Cassette tape');
       this.iplMenu = 1;
     }
     iplPoll() {
