@@ -88,7 +88,8 @@
     }
     load(buf, append) {
       const f = parseMZT(buf);
-      if (!append) this.files = [];
+      if (!append) { this.files = []; this.src = []; }
+      (this.src = this.src || []).push(new Uint8Array(buf));   // what was put in (kept with a state save)
       this.files.push(...f);
       this.build(); this.inserted = true;
       if (!append) this.rewind();
@@ -96,8 +97,8 @@
     }
     build() { const t = new Track(); for (const f of this.files) t.file(f); this.track = t; }
     loaded() { return this.files.length > 0; }
-    blank() { this.files = []; this.track = null; this.inserted = true; this.rewind(); }
-    eject() { this.files = []; this.track = null; this.inserted = false; this.rewind(); this.playing = false; }
+    blank() { this.files = []; this.src = []; this.track = null; this.inserted = true; this.rewind(); }
+    eject() { this.files = []; this.src = []; this.track = null; this.inserted = false; this.rewind(); this.playing = false; }
     rewind() { this.pos = 0; this.idx = 0; this.idxStart = 0; this.winding = false; }
     // the end of rewinding: the head is back by the time it wound (REW_SPEED times the play speed)
     endWind(t) {
