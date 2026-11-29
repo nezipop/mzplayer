@@ -419,6 +419,7 @@
       for (const b of buttons) { const e = document.createElement('button'); e.textContent = b.label; e.addEventListener('click', () => done(b.value)); btns.appendChild(e); }
       const c = document.createElement('button'); c.textContent = 'やめる'; c.addEventListener('click', () => done(null)); btns.appendChild(c);
       inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(buttons[0].value); };
+      box.onclick = e => { if (e.target === box) done(null); };   // outside the window: the same as やめる
       box.hidden = false; if (!inp.hidden) inp.focus();
     });
   }
@@ -610,8 +611,14 @@
     $(id).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); });
   // 使い方 next to the title: open the help at the bottom and go there
   $('helpBtn').addEventListener('click', () => { const h = $('help'); h.open = true; h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('power').addEventListener('click', () => start());
-  $('iplreset').addEventListener('click', () => { if (mz && running) { setPaused(false); mz.iplReset(); canvas.focus(); } else start(); });
+  // the resets: one button that asks first (so that a slip of a finger in a game does not reset it)
+  $('resetBtn').addEventListener('click', async () => {
+    if (!(mz && running)) { start(); return; }
+    const r = await ask('リセットしますか?\n・IPL リセット: メモリを残したまま、IPL から起動し直します(背面の IPL リセットのボタンと同じ)\n・電源を入れ直す: MZ をまるごと初めの状態から起動し直します',
+      [{ label: 'IPL リセット', value: 'ipl' }, { label: '電源を入れ直す', value: 'power' }]);
+    if (r.value === 'ipl') { setPaused(false); mz.iplReset(); canvas.focus(); }
+    else if (r.value === 'power') start();
+  });
   $('speed').addEventListener('change', () => {
     speed = +$('speed').value || 1;
     $('speed').classList.toggle('on', speed !== 1);

@@ -99,7 +99,7 @@
   #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
   #dlg[hidden] { display: none; }
   #dlg .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; max-width: 420px; width: calc(100% - 32px); }
-  #dlg .box p { margin: 0 0 10px; }
+  #dlg .box p { margin: 0 0 10px; white-space: pre-line; }
   #dlg input[type=text] { width: 100%; padding: 8px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; margin-bottom: 10px; }
   #dlg .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 24px; }
@@ -132,12 +132,7 @@
   <div id="toast" hidden></div>
 
   <div class="bar">
-    <select id="model" title="機種">
-      <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
-    </select>
-    <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select>
-    <button id="power" title="電源を入れ直す(メモリの中身も消える)">電源を入れ直す</button>
-    <button id="iplreset" title="背面の IPL リセット(BASIC の BOOT と同じ)">IPL リセット</button>
+    <button id="pause" title="一時停止 / 再開(Ctrl+Shift+P)">一時停止</button>
     <select id="speed" title="速さ(1 倍のときだけ音が出ます)">
       <option value="1" selected>速さ ×1</option>
       <option value="2">×2</option>
@@ -145,12 +140,17 @@
       <option value="8">×8</option>
       <option value="16">×16</option>
     </select>
-    <button id="pause" title="一時停止 / 再開(Ctrl+Shift+P)">一時停止</button>
     <button id="shot" title="MZ の画面だけを PNG で保存">画面を保存</button>
     <button id="sound">音 あり</button>
     <input id="vol" type="range" min="0" max="100" value="50" title="音量" style="width:90px">
     <label class="btn">ファイルを開く<input id="file" type="file" multiple hidden></label>
     <button id="oskBtn" title="画面のキーボード(スマホ用)">キーボード</button>
+    <!-- the machine and the resets: last, away from the screen keyboard; the resets ask first -->
+    <select id="model" title="機種">
+      <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
+    </select>
+    <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select>
+    <button id="resetBtn" title="IPL リセット / 電源を入れ直す(押すと、どちらかを選ぶ窓が出ます)">リセット…</button>
   </div>
 
 
@@ -219,9 +219,9 @@
     <ol class="note" style="padding-left:1.4em">
       <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
         ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI(読み込むと MZT に変えます)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
-      <li>上の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>電源を入れ直す</b>を押します。<b>速さ</b>は ×1〜×16 から選べます(×1 のときだけ音が出ます)。ディスクがあればディスクから、無ければテープから起動します。</li>
+      <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(×1 のときだけ音が出ます)。ディスクがあればディスクから、無ければテープから起動します。</li>
       <li><b>BASIC が要るソフト</b>: お手持ちの BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
-      <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「IPL リセット」を押します。</li>
+      <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
       <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
       <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。</li>
@@ -236,16 +236,16 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611291049"></script>
-<script src="js/fdc.js?v=202611291049"></script>
-<script src="js/pit8253.js?v=202611291049"></script>
-<script src="js/tape.js?v=202611291049"></script>
-<script src="js/mz.js?v=202611291049"></script>
-<script src="js/audio.js?v=202611291049"></script>
-<script src="js/font16.js?v=202611291049"></script>
-<script src="js/keymap.js?v=202611291049"></script>
-<script src="js/store.js?v=202611291049"></script>
-<script src="js/state.js?v=202611291049"></script>
-<script src="js/ui.js?v=202611291049"></script>
+<script src="js/z80.js?v=202611291100"></script>
+<script src="js/fdc.js?v=202611291100"></script>
+<script src="js/pit8253.js?v=202611291100"></script>
+<script src="js/tape.js?v=202611291100"></script>
+<script src="js/mz.js?v=202611291100"></script>
+<script src="js/audio.js?v=202611291100"></script>
+<script src="js/font16.js?v=202611291100"></script>
+<script src="js/keymap.js?v=202611291100"></script>
+<script src="js/store.js?v=202611291100"></script>
+<script src="js/state.js?v=202611291100"></script>
+<script src="js/ui.js?v=202611291100"></script>
 </body>
 </html>
