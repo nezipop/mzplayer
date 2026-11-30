@@ -266,7 +266,7 @@
         mz.bootInfo = { size: f.size, load: f.load, exe: f.exec, from: 'tape' };
         mz.outp(0xE3, 0x03);
       } else {
-        mz.runFile(f.name, f.body, f.load, f.exec, 'tape');
+        if (!(mz.startSos && mz.startSos(f))) mz.runFile(f.name, f.body, f.load, f.exec, 'tape');   // an S-OS program: in SHEATH
       }
       return true;
     }
