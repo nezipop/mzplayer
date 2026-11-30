@@ -210,8 +210,8 @@
     <summary><h2>ROM</h2><span class="sumNote">お手持ちのもの。このブラウザの中だけに保存し、どこにも送りません</span></summary>
     <div class="row rom"><span>IPL 2000/2200</span><span class="name" id="iplName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="iplFile" type="file" hidden></label><button id="iplDel">消す</button></span></div>
     <div class="row rom"><span>IPL 80B</span><span class="name" id="ipl80bName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="ipl80bFile" type="file" hidden></label><button id="ipl80bDel">消す</button></span></div>
-    <div class="row rom"><span>S-OS 2000/2200</span><span class="name" id="sos2000Name">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos2000File" type="file" hidden multiple></label><button id="sos2000Del">消す</button></span></div>
-    <div class="row rom"><span>S-OS 80B</span><span class="name" id="sos80bName">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos80bFile" type="file" hidden multiple></label><button id="sos80bDel">消す</button></span></div>
+    <div class="row rom" style="display:none"><span>S-OS 2000/2200</span><span class="name" id="sos2000Name">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos2000File" type="file" hidden multiple></label><button id="sos2000Del">消す</button></span></div>
+    <div class="row rom" style="display:none"><span>S-OS 80B</span><span class="name" id="sos80bName">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos80bFile" type="file" hidden multiple></label><button id="sos80bDel">消す</button></span></div>
     <div class="row rom"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
   </details>
 
@@ -243,7 +243,7 @@
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
       <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
       <li><b>画面が真っ黒のまま</b>のときは、まず<b>機種</b>(MZ-80B 用のソフトを MZ-2000 で動かすなど)と<b>モニタ</b>を確かめてください。カラー画面向けのソフトには、グリーンモニタに何も出さないものがあります(実機と同じ)。そのときは画面の上に知らせが出ます。ドライブ 1 にディスクがあるとそちらが先に起動し、IPL ROM を読み込んでいると「Press F or C」で止まります(C を押すとテープから起動)。電源を入れる前や IPL の画面で機械語のテープを開いたとき、そのままでは起動しない理由(機種の違い・ドライブ 1 のディスク・IPL ROM)があれば窓で知らせ、「テープから起動する」で機種を合わせて起動します(ディスクは入れたまま)。</li>
-      <li><b>S-OS「SWORD」用のソフト</b>は、<b>SHEATH(S-OS 互換)</b>で動きます。S-OS 用のテープ(MZT)や、S-OS のソフトを集めたサイト「THE SENTINEL」の .obj を開くと「SHEATH で起動しますか?」と聞きます。ROM の欄の「S-OS」に S-OS SWORD の MZT(SWORD2000.mzt / SWORD80B.mzt)とモニタの元になる BASIC(MZ-1Z001 / SB-5520)の MZT を読み込んでおくか、ドライブ 1 に S-OS の起動ディスクを入れておくと、「本物の S-OS で起動」も選べ、読み込みの命令をプレイヤーが代わりに打ちます。S-OS 本体は要りません(プレイヤーが S-OS の働きをまねます)。プログラムが終わると SHEATH のモニタ(#)になり、<code>J 8000</code>(その番地から始める)・<code>L 名前</code>(テープから読む)・<code>S 名前 始め 終わり</code>(テープに書く)・<code>?</code>(一覧)が使えます。ディスクの読み書きはまだです。</li>
+      <li><b>S-OS「SWORD」用のソフト</b>は、<b>SHEATH(S-OS 互換)</b>で動きます。S-OS 用のテープ(MZT)や、S-OS のソフトを集めたサイト「THE SENTINEL」の .obj を開くと「SHEATH で起動しますか?」と聞きます。<span class="realSos" hidden>ROM の欄の「S-OS」に S-OS SWORD の MZT(SWORD2000.mzt / SWORD80B.mzt)とモニタの元になる BASIC(MZ-1Z001 / SB-5520)の MZT を読み込んでおくか、ドライブ 1 に S-OS の起動ディスクを入れておくと、「本物の S-OS で起動」も選べ、読み込みの命令をプレイヤーが代わりに打ちます。</span>S-OS 本体は要りません(プレイヤーが S-OS の働きをまねます)。プログラムが終わると SHEATH のモニタ(#)になり、<code>J 8000</code>(その番地から始める)・<code>L 名前</code>(テープから読む)・<code>S 名前 始め 終わり</code>(テープに書く)・<code>?</code>(一覧)が使えます。ディスクの読み書きはまだです。</li>
       <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。IPL ROM は MZ-2000 / MZ-2200 用と MZ-80B 用を別々に持ち、選んでいる機種のものを使います(読み込むと中身を見て正しい方に入ります)。</li>
       <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
       <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を保存</b>で MZ の画面だけを PNG にできます。</li>
@@ -258,17 +258,17 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611301840"></script>
-<script src="js/fdc.js?v=202611301840"></script>
-<script src="js/pit8253.js?v=202611301840"></script>
-<script src="js/tape.js?v=202611301840"></script>
-<script src="js/mz.js?v=202611301840"></script>
-<script src="js/sheath.js?v=202611301840"></script>
-<script src="js/audio.js?v=202611301840"></script>
-<script src="js/font16.js?v=202611301840"></script>
-<script src="js/keymap.js?v=202611301840"></script>
-<script src="js/store.js?v=202611301840"></script>
-<script src="js/state.js?v=202611301840"></script>
-<script src="js/ui.js?v=202611301840"></script>
+<script src="js/z80.js?v=202612010530"></script>
+<script src="js/fdc.js?v=202612010530"></script>
+<script src="js/pit8253.js?v=202612010530"></script>
+<script src="js/tape.js?v=202612010530"></script>
+<script src="js/mz.js?v=202612010530"></script>
+<script src="js/sheath.js?v=202612010530"></script>
+<script src="js/audio.js?v=202612010530"></script>
+<script src="js/font16.js?v=202612010530"></script>
+<script src="js/keymap.js?v=202612010530"></script>
+<script src="js/store.js?v=202612010530"></script>
+<script src="js/state.js?v=202612010530"></script>
+<script src="js/ui.js?v=202612010530"></script>
 </body>
 </html>
