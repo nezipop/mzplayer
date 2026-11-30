@@ -36,7 +36,7 @@
   class Z80 {
     constructor(mem, io) {
       this.m = mem; this.io = io;
-      this.t = 0;
+      this.t = 0; this.ipc = 0; this.t0 = 0; this.acc = 0; this.wacc = 0; this.inData = false; this.iInt = true;
       this.reset();
       this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0;
       this.a_ = this.f_ = this.b_ = this.c_ = this.d_ = this.e_ = this.h_ = this.l_ = 0;
@@ -52,8 +52,11 @@
     irq(v) { if (v === false || v === undefined || v === null) this.intLine = false; else { this.intLine = true; this.intData = v === true ? 0xff : v & 0xff; } }
     nmi() { this.nmiPending = true; }
 
-    rb(a) { return this.m.rd(a & 0xffff); }
-    wb(a, v) { this.m.wr(a & 0xffff, v & 0xff); }
+    // data reads / writes (not opcode or operand fetches): count them within the instruction, so the machine can tell
+    //   where in the instruction the access falls (mz.js accOffset; the V-RAM wait).  ipc / t0 = the instruction's address
+    //   and start time, wacc = the waits already taken in it
+    rb(a) { this.acc++; this.inData = true; const v = this.m.rd(a & 0xffff); this.inData = false; return v; }
+    wb(a, v) { this.acc++; this.inData = true; this.m.wr(a & 0xffff, v & 0xff); this.inData = false; }
     rw(a) { return this.rb(a) | (this.rb(a + 1) << 8); }
     ww(a, v) { this.wb(a, v); this.wb(a + 1, v >> 8); }
     fetch() { const v = this.m.rd(this.pc); this.pc = (this.pc + 1) & 0xffff; return v; }
@@ -223,10 +226,12 @@
 
     // ---- one instruction ----
     step() {
+      this.ipc = this.pc; this.t0 = this.t; this.acc = 0; this.wacc = 0; this.iInt = true;
       if (this.nmiPending) { this.takeNmi(); return; }
       if (this.intLine && this.iff1 && !this.eiDelay) { this.takeInt(); return; }
       this.eiDelay = false;
       if (this.halted) { this.r = (this.r & 0x80) | ((this.r + 1) & 0x7f); this.t += 4; return; }
+      this.iInt = false;
       let op = this.fop(), px = 0;
       while (op === 0xDD || op === 0xFD) {
         px = op === 0xDD ? 1 : 2; this.t += 4; op = this.fop();
