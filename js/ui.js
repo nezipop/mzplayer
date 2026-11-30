@@ -87,6 +87,7 @@
 
   // ---- running ----
   let looping = false;
+  let forceC = 0;   // C held from power on until this T: the IPL (the ROM or the player's) then starts the tape (tapeNote)
   const soundNow = () => set.sound && audio.running && !tapeRushing();   // every speed (x N: same pitch, audio.js Stretcher)
   const tapeRushing = () => set.tapeFast && mz && mz.tape.playing && !mz.tape.recording && mz.tape.loaded();
   function frame(now) {
@@ -113,6 +114,7 @@
     } catch (e) {
       running = false; looping = false; showMsg('止まりました: ' + e.message); return;
     }
+    if (forceC && mz.cpu.t >= forceC) { forceC = 0; syncKeys(); }
     if (keyPending) syncKeys();   // English keyboard: a key waiting for its SHIFT (SHIFT_LEAD)
     if (mz.dirty) draw();
     checkGreen();
@@ -163,6 +165,7 @@
       const k = KEYS.lookup(code, set.arrowNum); if (k) mz.keys[k[0]] |= 1 << k[1];
     }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+    if (forceC && t < forceC) mz.keys[4] |= 8;   // C (row 4 bit 3) held at power on: the tape (tapeNote)
     if (shiftWant === null && shiftHold) { if (t < shiftHold.until) { shiftWant = shiftHold.want; pending = true; } else shiftHold = null; }
     if (shiftWant !== null) { if (shiftWant) mz.keys[11] |= 4; else mz.keys[11] &= ~4; }   // the symbol's own SHIFT, whatever the PC's SHIFT is
     keyPending = pending;
@@ -549,6 +552,30 @@
       ask('「' + first.name.trim() + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' +
         'お手持ちの BASIC の MZT(MZ-2000 / MZ-2200 なら MZ-1Z001 など、MZ-80B なら SB-5510 など)を先に入れて起動し、Ready が出てから' +
         'このテープを入れて LOAD・RUN と打ってください。BASIC とこのテープを一度に選ぶと、1 本のテープとしてつながります(BASIC が先)。', [{ label: 'OK', value: 1 }]);
+    else if (first && first.attr === 1 && !append) tapeNote(list[0].name, first);
+  }
+  // ---- a machine-code tape just opened that would not start by itself (2026-11-30, the user's decision) ----
+  //   Things left from before made tapes look as if they did not load (Inufuto's Aerial / RUPTUS / MAZY): a disk in
+  //   drive 1 starts first, the IPL ROM stops at "Press F or C", a program already running goes on, and a program for
+  //   the other machine (Tape.guessModel) shows nothing or stops.  Say which, and offer to start the tape: switch the
+  //   machine if needed and power on with C held for 2 s of the MZ's time (both IPLs then take the tape; drive 1 keeps
+  //   its disk).  やめる: the tape is only put in, as before.
+  async function tapeNote(name, f) {
+    const fam = m => m === 'mz80b' ? 'mz80b' : 'mz2000', label = { mz80b: 'MZ-80B', mz2000: 'MZ-2000', mz2200: 'MZ-2200' };
+    const guess = Tape.guessModel(f.body), other = guess && guess !== fam(set.model) ? guess : null;
+    const why = [];
+    if (other) why.push('このテープは ' + label[other] + ' 用のようです(いまの機種は ' + label[set.model] + ')。起動するときに ' + label[other] + ' に切り替えます。');
+    if (media.drives[0]) why.push('ドライブ 1 にディスク(' + media.drives[0].name + ')があるので、そのままではディスクが起動します。ディスクは入れたままにします。');
+    if (media.ipl) why.push('IPL ROM を読み込んであるので、そのままでは「Press F or C」で止まります。');
+    if (running && !mz.iplMode) why.push('いま動いているプログラムは、起動すると終わります。');
+    if (!why.length) return;
+    const r = await ask('「' + name + '」をテープに入れました。テープから起動しますか?\n\n' + why.map(w => '・' + w).join('\n') +
+      '\n\n「やめる」を押すと、テープを入れただけにします。', [{ label: 'テープから起動する', value: 1 }]);
+    if (!r.value) return;
+    if (other) { set.model = other; $('model').value = set.model; saveSet(); }
+    forceC = 2 * window.MZ.CPU_HZ;   // the T of the new machine, which starts at 0
+    if (!running && set.sound) audio.start();   // the button press lets the browser play sound
+    showMsg(''); powerOn();
   }
   async function setRom(kind, name, bytes) {
     media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });

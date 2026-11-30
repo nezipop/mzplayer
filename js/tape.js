@@ -200,6 +200,16 @@
       }
       for (const f of out) { const m = makeMZT([f]); this.saved.push(m); if (this.onsave) this.onsave(m, f); }
     }
+    // which machine a machine-code file seems to be for (2026-11-30): 'mz2000' (MZ-2000 / MZ-2200), 'mz80b', or null.
+    //   From the immediate OUTs in it: F6h (graphics shown, green monitor) and F7h (the plane the CPU sees) are the
+    //   MZ-2000's own; the MZ-80B does both with F4h.  So F6h or F7h -> MZ-2000; F4h without them -> MZ-80B; else null.
+    //   Right for the 11 machine-code tapes at hand (Aerial, MAZY, HYDLIDE, MZ-1Z001 x2, MZ-1Z002, Super Color BASIC /
+    //   RUPTUS, SB-5510, SB-5520, SPACE INVADER); COPE's code has none of them (null).  Only a guess: the player asks.
+    static guessModel(body) {
+      let f4 = 0, f67 = 0;
+      for (let i = 0; i + 1 < body.length; i++) if (body[i] === 0xD3) { const p = body[i + 1]; if (p === 0xF4) f4++; else if (p === 0xF6 || p === 0xF7) f67++; }
+      return f67 ? 'mz2000' : f4 ? 'mz80b' : null;
+    }
     // a file the IPL can start as it is: read to 0000h and started at 0000h, and short enough
     //   Also a file whose header addresses cannot be meant (the start is not inside the body where the header puts it,
     //   but it is inside the body read to 0000h): MONITOR TS-2000 of BUG FIRE says C000h / 0123h and is code for 0000h.
