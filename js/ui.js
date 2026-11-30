@@ -88,6 +88,10 @@
 
   // ---- running ----
   let looping = false;
+  // the real S-OS (S-OS on the ROM card, an S-OS disk in drive 1, the player typing for it): kept but not shown for now;
+  //   SHEATH alone (the user, 2026-12-01).  true brings back the ROM card's S-OS rows and [本物の S-OS で起動].
+  const REAL_SOS = false;
+  window.mzRealSos = REAL_SOS;   // for the tests
   let auto = null;  // the player typing for the user (autoStart / autoStep)
   let forceC = 0;   // C held from power on until this T: the IPL (the ROM or the player's) then starts the tape (tapeNote)
   const soundNow = () => set.sound && audio.running && !tapeRushing();   // every speed (x N: same pitch, audio.js Stretcher)
@@ -490,7 +494,7 @@
     if (window.MZState.isState(bytes)) return 'state';
     if (window.MZ.isMze(bytes)) return 'mze';
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
-    if (sosPart(bytes) && sosPart(bytes).part === 'sos') return 'sos';   // S-OS SWORD itself (-> the ROM card)
+    if (REAL_SOS && sosPart(bytes) && sosPart(bytes).part === 'sos') return 'sos';   // S-OS SWORD itself (-> the ROM card)
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
     if (/\.cas$/.test(n)) return 'cas';
     if (Tape.isObj(bytes)) return 'obj';   // THE SENTINEL's S-OS files
@@ -570,7 +574,7 @@
   //   loads the file and starts it; when it ends, SHEATH's monitor (#).
   async function sheathNote(name, f) {
     if (running && (mz.sos || !mz.iplMode)) return;
-    const real = sosSystem(set.model) ? 'ROM の欄の S-OS(' + (set.model === 'mz80b' ? 'MZ-80B' : 'MZ-2000 / 2200') + ')' : sosDisk() ? 'ドライブ 1 の S-OS のディスク' : '';
+    const real = !REAL_SOS ? '' : sosSystem(set.model) ? 'ROM の欄の S-OS(' + (set.model === 'mz80b' ? 'MZ-80B' : 'MZ-2000 / 2200') + ')' : sosDisk() ? 'ドライブ 1 の S-OS のディスク' : '';
     const r = await ask('「' + name + '」は S-OS 用のプログラムのようです。SHEATH(S-OS 互換)で起動しますか?\n\n' +
       'SHEATH は、S-OS の働きをプレイヤーがまねて動かします(S-OS 本体は要りません)。プログラムが終わると SHEATH のモニタ(#)になります。\n\n' +
       (real ? '「本物の S-OS で起動」は、' + real + 'で起動して、読み込みと起動の命令をプレイヤーが代わりに打ちます。\n\n' : '') +
@@ -810,10 +814,12 @@
     $('tapeState').title = Math.floor(pos) + ' / ' + Math.floor(tot) + ' 秒';
   }
   function showRoms() {
+    document.querySelectorAll('.realSos').forEach(e => { e.hidden = !REAL_SOS; });
     $('iplName').textContent = media.ipl ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
     $('ipl80bName').textContent = media.ipl80b ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
     for (const fam of ['mz2000', 'mz80b']) {
       const s = media.sos[fam], el = $(fam === 'mz80b' ? 'sos80bName' : 'sos2000Name');
+      el.parentNode.style.display = REAL_SOS ? '' : 'none';
       el.textContent = s.sos && s.mon ? 'S-OS とモニタあり(本物の S-OS で起動)' : s.sos ? 'S-OS あり・モニタ(BASIC)待ち' : s.mon ? 'モニタあり・S-OS 待ち' : 'なし(SHEATH で起動)';
     }
     $('fontName').textContent = media.font ? '読み込み済み' : 'なし(プレイヤーの文字)';
