@@ -553,7 +553,26 @@
       ask('「' + first.name.trim() + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' +
         'お手持ちの BASIC の MZT(MZ-2000 / MZ-2200 なら MZ-1Z001 など、MZ-80B なら SB-5510 など)を先に入れて起動し、Ready が出てから' +
         'このテープを入れて LOAD・RUN と打ってください。BASIC とこのテープを一度に選ぶと、1 本のテープとしてつながります(BASIC が先)。', [{ label: 'OK', value: 1 }]);
+    else if (first && !append && window.MZ.isSOS(first)) sheathNote(list[0].name, first);
     else if (first && first.attr === 1 && !append) tapeNote(list[0].name, first);
+  }
+  // ---- SHEATH (S-OS 互換, sheath.js; 2026-11-30): a tape for S-OS "SWORD" (MZ.isSOS) -----------------------
+  //   Started as it is it would run without S-OS and go wrong, so ask whenever the tape would be started next (not
+  //   while a program runs, nor in SHEATH, whose monitor reads it with L).  [SHEATH で起動]: power on, then SHEATH
+  //   loads the file and starts it; when it ends, SHEATH's monitor (#).
+  async function sheathNote(name, f) {
+    if (running && (mz.sos || !mz.iplMode)) return;
+    const r = await ask('「' + name + '」は S-OS 用のプログラムのようです。SHEATH(S-OS 互換)で起動しますか?\n\n' +
+      'SHEATH は、S-OS の働きをプレイヤーがまねて動かします(S-OS 本体は要りません)。プログラムが終わると SHEATH のモニタ(#)になります。\n\n' +
+      '「やめる」を押すと、テープを入れただけにします。', [{ label: 'SHEATH で起動', value: 1 }]);
+    if (!r.value) return;
+    sheathStart(f.name);
+  }
+  function sheathStart(name) {
+    if (!running && set.sound) audio.start();   // the button press lets the browser play sound
+    showMsg(''); powerOn();
+    const file = mz.tape.files.find(x => x.header && x.name === name) || mz.tape.files.find(x => x.header);
+    mz.sosStart(file || null); draw(); showTape();
   }
   // ---- a machine-code tape just opened that would not start by itself (2026-11-30, the user's decision) ----
   //   Things left from before made tapes look as if they did not load (Inufuto's Aerial / RUPTUS / MAZY): a disk in
