@@ -16,7 +16,7 @@
   const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
   // ---- what is loaded ----
-  const media = { drives: [null, null, null, null], tape: [], ipl: null, font: null };   // drive: { name, key, bytes }
+  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
   window.mzAudio = audio;   // for looking inside from the console
@@ -27,7 +27,7 @@
 
   // ---- the machine ----
   function build(st, ipl) {
-    mz = new window.MZ({ model: set.model, planes: st ? st.meta.planes : undefined, ipl: st ? ipl : media.ipl, vramWait: set.vwait, seed: (Date.now() & 0x7fffffff) | 1 });
+    mz = new window.MZ({ model: set.model, planes: st ? st.meta.planes : undefined, ipl: st ? ipl : iplFor(set.model), vramWait: set.vwait, seed: (Date.now() & 0x7fffffff) | 1 });
     if (st) window.MZState.apply(mz, st);
     else {
       media.drives.forEach((d, i) => { if (d) mz.fdc.insert(i, d.bytes, d.name); });
@@ -489,6 +489,7 @@
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
     if (/\.cas$/.test(n)) return 'cas';
     if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
+    if (bytes.length === 2048 && iplKind(bytes)) return 'ipl';
     if (bytes.length === 2048) return /font|cg|char/.test(n) ? 'font' : /ipl|boot/.test(n) ? 'ipl' : 'rom?';
     if (/\.(dat|bin|mem|ram)$/.test(n) && bytes.length <= 65536) return 'snap';
     if (bytes.length > 0x2b0 && bytes[0x1b] !== undefined && (bytes[0x1c] | bytes[0x1d] << 8 | bytes[0x1e] << 16) === bytes.length) return 'disk';
@@ -561,13 +562,13 @@
   //   machine if needed and power on with C held for 2 s of the MZ's time (both IPLs then take the tape; drive 1 keeps
   //   its disk).  やめる: the tape is only put in, as before.
   async function tapeNote(name, f) {
+    if (running && !mz.iplMode) return;   // a program running: it may read the tape itself (the user, 2026-11-30)
     const fam = m => m === 'mz80b' ? 'mz80b' : 'mz2000', label = { mz80b: 'MZ-80B', mz2000: 'MZ-2000', mz2200: 'MZ-2200' };
     const guess = Tape.guessModel(f.body), other = guess && guess !== fam(set.model) ? guess : null;
     const why = [];
     if (other) why.push('このテープは ' + label[other] + ' 用のようです(いまの機種は ' + label[set.model] + ')。起動するときに ' + label[other] + ' に切り替えます。');
     if (media.drives[0]) why.push('ドライブ 1 にディスク(' + media.drives[0].name + ')があるので、そのままではディスクが起動します。ディスクは入れたままにします。');
-    if (media.ipl) why.push('IPL ROM を読み込んであるので、そのままでは「Press F or C」で止まります。');
-    if (running && !mz.iplMode) why.push('いま動いているプログラムは、起動すると終わります。');
+    if (iplFor(other || set.model)) why.push('IPL ROM を読み込んであるので、そのままでは「Press F or C」で止まります。');
     if (!why.length) return;
     const r = await ask('「' + name + '」をテープに入れました。テープから起動しますか?\n\n' + why.map(w => '・' + w).join('\n') +
       '\n\n「やめる」を押すと、テープを入れただけにします。', [{ label: 'テープから起動する', value: 1 }]);
@@ -577,11 +578,29 @@
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
   }
-  async function setRom(kind, name, bytes) {
+  // the IPL ROMs (2026-11-30, the user's decision): one for the MZ-2000 / MZ-2200 (media.ipl, 'rom:ipl') and one for the
+  //   MZ-80B (media.ipl80b, 'rom:ipl80b'); the machine chosen takes its own, none = the player's IPL.  A ROM opened goes
+  //   where its contents say (iplKind); only one that cannot be told is asked about.
+  const iplFor = model => model === 'mz80b' ? media.ipl80b : media.ipl;
+  // which IPL ROM: its menu says "F:Floppy diskette" on the MZ-80B, "F:Floppy disk" on the MZ-2000 / MZ-2200 (the two
+  //   are the same bytes); null for something else
+  function iplKind(bytes) {
+    let s = ''; for (const b of bytes) s += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '\n';
+    return /Floppy diskette/.test(s) ? 'ipl80b' : /Floppy disk/.test(s) ? 'ipl' : null;
+  }
+  async function setRom(kind, name, bytes, slot) {
+    if (kind === 'ipl') {
+      kind = iplKind(bytes);
+      if (!kind) {
+        const r = await ask(name + ': どちらの機種の IPL ROM ですか?', [{ label: 'MZ-2000 / MZ-2200', value: 'ipl' }, { label: 'MZ-80B', value: 'ipl80b' }]);
+        if (!r.value) return;
+        kind = r.value;
+      } else if (slot && slot !== kind) ask(name + ' は ' + (kind === 'ipl80b' ? 'MZ-80B' : 'MZ-2000 / MZ-2200') + ' の IPL ROM だったので、その行に入れました。', [{ label: 'OK', value: 1 }]);
+    }
     media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });
     showRoms();
     if (kind === 'font') draw();
-    if (kind === 'ipl' && running) showMsg('<div>IPL ROM を読み込みました。「電源を入れ直す」で使われます。</div>'), setTimeout(() => showMsg(''), 2500);
+    if (kind !== 'font' && running) showMsg('<div>IPL ROM を読み込みました。その機種で「電源を入れ直す」と使われます。</div>'), setTimeout(() => showMsg(''), 2500);
   }
   // save a file to the viewer's machine.  On a normal page: a download.  Inside a claude.ai artifact the page may only
   //   offer some kinds of files, so the file goes inside a .zip (stored, no compression).
@@ -662,6 +681,7 @@
   }
   function showRoms() {
     $('iplName').textContent = media.ipl ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
+    $('ipl80bName').textContent = media.ipl80b ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
     $('fontName').textContent = media.font ? '読み込み済み' : 'なし(プレイヤーの文字)';
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -734,9 +754,11 @@
     const all = new Uint8Array(n); let p = 0; for (const m of mz.tape.saved) { all.set(m, p); p += m.length; }
     download('saved.mzt', all);
   });
-  $('iplFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b)); e.target.value = ''; });
+  $('iplFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b, 'ipl')); e.target.value = ''; });
+  $('ipl80bFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b, 'ipl80b')); e.target.value = ''; });
   $('fontFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('font', f.name, b)); e.target.value = ''; });
   $('iplDel').addEventListener('click', () => { media.ipl = null; Store.del('rom:ipl'); showRoms(); });
+  $('ipl80bDel').addEventListener('click', () => { media.ipl80b = null; Store.del('rom:ipl80b'); showRoms(); });
   $('fontDel').addEventListener('click', () => { media.font = null; Store.del('rom:font'); showRoms(); draw(); });
   // the demo disks (the author's own games, in demo/)
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', async () => {
@@ -853,7 +875,8 @@
       const st = await window.MZState.read(bytes);
       let ipl = null;
       if (st.meta.ipl) {
-        if (media.ipl && window.MZState.hash(media.ipl) === st.meta.ipl) ipl = media.ipl;
+        const mine = iplFor(st.meta.model);
+        if (mine && window.MZState.hash(mine) === st.meta.ipl) ipl = mine;
         else ask('このステートは IPL ROM を使っていましたが、同じ ROM が読み込まれていません。続きはそのまま動きますが、IPL リセットや電源を入れ直したときはプレイヤーの IPL で起動します。', [{ label: 'OK', value: 1 }]);
       }
       if (set.model !== st.meta.model) { set.model = st.meta.model; $('model').value = set.model; saveSet(); }
@@ -922,8 +945,14 @@
 
   // ---- open: the ROMs and what was in the drives last time ----
   (async function () {
-    const ipl = await Store.get('rom:ipl'), fnt = await Store.get('rom:font');
+    const ipl = await Store.get('rom:ipl'), ipl80b = await Store.get('rom:ipl80b'), fnt = await Store.get('rom:font');
     if (ipl) media.ipl = new Uint8Array(ipl.bytes);
+    if (ipl80b) media.ipl80b = new Uint8Array(ipl80b.bytes);
+    // before 2026-11-30 there was one IPL slot: an MZ-80B ROM kept there moves to its own (if that is free)
+    if (media.ipl && iplKind(media.ipl) === 'ipl80b') {
+      if (!media.ipl80b) { media.ipl80b = media.ipl; await Store.put('rom:ipl80b', ipl); }
+      media.ipl = null; await Store.del('rom:ipl');
+    }
     if (fnt) media.font = new Uint8Array(fnt.bytes);
     const s = await Store.get('session');
     if (s) {
