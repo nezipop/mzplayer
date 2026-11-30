@@ -43,6 +43,7 @@
   function powerOn(st, ipl) {
     if (!st) setPaused(false);
     greenSince = -1; greenCheckAt = 0; greenClosed = false; if (greenNote) greenNote.hidden = true;
+    auto = null; if ($('autoNote')) $('autoNote').hidden = true;
     build(st, ipl); held.clear(); osk.clear(); syncKeys(); draw(); showDrives(); showTape();
     running = true; last = performance.now();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
@@ -87,6 +88,7 @@
 
   // ---- running ----
   let looping = false;
+  let auto = null;  // the player typing for the user (autoStart / autoStep)
   let forceC = 0;   // C held from power on until this T: the IPL (the ROM or the player's) then starts the tape (tapeNote)
   const soundNow = () => set.sound && audio.running && !tapeRushing();   // every speed (x N: same pitch, audio.js Stretcher)
   const tapeRushing = () => set.tapeFast && mz && mz.tape.playing && !mz.tape.recording && mz.tape.loaded();
@@ -115,6 +117,7 @@
       running = false; looping = false; showMsg('止まりました: ' + e.message); return;
     }
     if (forceC && mz.cpu.t >= forceC) { forceC = 0; syncKeys(); }
+    if (auto) autoStep();
     if (keyPending) syncKeys();   // English keyboard: a key waiting for its SHIFT (SHIFT_LEAD)
     if (mz.dirty) draw();
     checkGreen();
@@ -166,6 +169,7 @@
     }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
     if (forceC && t < forceC) mz.keys[4] |= 8;   // C (row 4 bit 3) held at power on: the tape (tapeNote)
+    if (auto && auto.key) { mz.keys[auto.key[0]] |= 1 << auto.key[1]; if (auto.key[2]) mz.keys[11] |= 4; }   // the player typing (autoStep)
     if (shiftWant === null && shiftHold) { if (t < shiftHold.until) { shiftWant = shiftHold.want; pending = true; } else shiftHold = null; }
     if (shiftWant !== null) { if (shiftWant) mz.keys[11] |= 4; else mz.keys[11] &= ~4; }   // the symbol's own SHIFT, whatever the PC's SHIFT is
     keyPending = pending;
@@ -564,10 +568,73 @@
     if (running && (mz.sos || !mz.iplMode)) return;
     const r = await ask('「' + name + '」は S-OS 用のプログラムのようです。SHEATH(S-OS 互換)で起動しますか?\n\n' +
       'SHEATH は、S-OS の働きをプレイヤーがまねて動かします(S-OS 本体は要りません)。プログラムが終わると SHEATH のモニタ(#)になります。\n\n' +
-      '「やめる」を押すと、テープを入れただけにします。', [{ label: 'SHEATH で起動', value: 1 }]);
-    if (!r.value) return;
-    sheathStart(f.name);
+      (sosDisk() ? '「本物の S-OS で起動」は、ドライブ 1 の S-OS のディスクで起動して、読み込みと起動の命令をプレイヤーが代わりに打ちます。\n\n' : '') +
+      '「やめる」を押すと、テープを入れただけにします。', [{ label: 'SHEATH で起動', value: 1 }].concat(sosDisk() ? [{ label: '本物の S-OS で起動', value: 2 }] : []));
+    if (r.value === 1) sheathStart(f.name);
+    else if (r.value === 2) realSosStart(f);
   }
+  // the disk in drive 1 is an S-OS boot disk: its record 0 is an IPL file whose name has "S-OS" or "SWORD"
+  function sosDisk() {
+    const d = media.drives[0]; if (!d) return false;
+    const t = new window.MZ({ model: set.model, seed: 1 }); t.fdc.insert(0, d.bytes, d.name);
+    const r0 = t.fdc.record(0, 0), name = String.fromCharCode(...r0.subarray(7, 24));
+    return r0[0] === 1 && String.fromCharCode(...r0.subarray(1, 7)) === 'IPLPRO' && /S-OS|SWORD/i.test(name);
+  }
+  // ---- the real S-OS (2026-11-30, the user's decision): boot the S-OS disk in drive 1 and type what the user would.
+  //   MZ-1Z001M's "*": J, then the address #COLD (1FFDh) jumps to (1300h on MZ-2000_S-OS_SWORD_J1300.d88); at "#":
+  //   DV T, L name, and when it is in, J exec.  A disk that starts S-OS by itself skips the first part.
+  function realSosStart(f) {
+    if (!running && set.sound) audio.start();
+    showMsg(''); powerOn();
+    const name = f.name.trim(), hex4 = v => v.toString(16).toUpperCase().padStart(4, '0');
+    const lines = () => { const w = mz.e8 & 0x20 ? 80 : 40, out = []; for (let r = 0; r < 25; r++) { let l = ''; for (let c = 0; c < w; c++) { const ch = mz.txt[r * w + c]; l += ch >= 32 && ch < 127 ? String.fromCharCode(ch) : ' '; } if (l.trim()) out.push(l.trim()); } return out; };
+    const last = () => { const l = lines(); return l.length ? l[l.length - 1] : ''; };
+    autoStart([
+      { wait: () => last() === '*' || last() === '#', timeout: 30, why: 'モニタも S-OS も出てきませんでした' },
+      { then: () => {
+        if (last() !== '*') return [];
+        if (mz.ram[0x1FFD] !== 0xC3) return [{ fail: 'メモリに S-OS が見つかりませんでした' }];
+        return [{ type: 'J\r' }, { wait: () => /J-ADR/.test(last()), timeout: 5, why: 'モニタが番地を聞いてきませんでした' }, { type: hex4(mz.ram[0x1FFE] | (mz.ram[0x1FFF] << 8)) + '\r' }];
+      } },
+      { wait: () => last() === '#', timeout: 10, why: 'S-OS の「#」が出ませんでした' },
+      { type: 'DV T\r' }, { wait: () => last() === '#', timeout: 5, why: 'DV T が受け付けられませんでした' },
+      { type: 'L ' + name + '\r' },
+      { wait: () => { const s = lines().join('\n'); if (/File not Found|Error|Offline|Descripter/.test(s)) return 'fail'; return !mz.tape.playing && last() === '#' && /Loading/.test(s); }, timeout: 600, why: '「' + name + '」を読めませんでした' },
+      { type: 'J' + hex4(f.exec) + '\r' },
+    ], '本物の S-OS で「' + name + '」を起動しています…');
+  }
+  // ---- the player typing: steps against the MZ's time (so the speed setting does not matter) ----
+  //   { type: 'text' } presses each key (60 ms down, 60 ms up); { wait: fn, timeout: s, why } waits until fn() is true
+  //   ('fail' stops); { then: fn } puts the steps fn() returns next; { fail: 'why' } stops.  The note above the screen
+  //   says what is going on, with [やめる].
+  const autoNote = $('autoNote');
+  function autoStart(steps, msg) {
+    auto = { steps, i: 0, stepT: mz.cpu.t, q: [], key: null, nextAt: 0 };
+    $('autoText').textContent = msg; autoNote.hidden = false;
+  }
+  function autoEnd(why) {
+    auto = null; syncKeys();
+    if (why) { $('autoText').textContent = 'うまくいきませんでした: ' + why; setTimeout(() => { if (!auto) autoNote.hidden = true; }, 5000); }
+    else autoNote.hidden = true;
+  }
+  function autoKey(ch) {
+    if (ch === '\r') return [3, 2, false]; if (ch === ' ') return [3, 1, false];
+    const u = ch.toUpperCase(); if (u >= 'A' && u <= 'Z') { const k = KEYS.K['Key' + u]; return [k[0], k[1], ch !== u]; }
+    const c = KEYS.CHAR[ch]; return c ? [c[0], c[1], c[2]] : null;
+  }
+  function autoStep() {
+    const a = auto, t = mz.cpu.t, HZ = window.MZ.CPU_HZ;
+    if (a.key) { if (t >= a.upAt) { a.key = null; a.nextAt = t + 0.06 * HZ; syncKeys(); } return; }
+    if (a.q.length) { if (t >= a.nextAt) { a.key = autoKey(a.q.shift()); a.upAt = t + 0.06 * HZ; syncKeys(); } return; }
+    const st = a.steps[a.i];
+    if (!st) return autoEnd();
+    const next = () => { a.i++; a.stepT = t; };
+    if (st.fail) return autoEnd(st.fail);
+    if (st.type) { a.q = Array.from(st.type).filter(autoKey); return next(); }
+    if (st.then) { a.steps.splice(a.i + 1, 0, ...st.then()); return next(); }
+    if (st.wait) { const r = st.wait(); if (r === true) return next(); if (r === 'fail' || t - a.stepT > st.timeout * HZ) return autoEnd(st.why); }
+  }
+  $('autoStop').addEventListener('click', () => { autoEnd(); canvas.focus(); });
   function sheathStart(name) {
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();

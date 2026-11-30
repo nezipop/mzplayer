@@ -22,6 +22,8 @@
   #msg[hidden] { display: none; }
   #greenNote { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; background: rgba(24,26,30,.92); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
   #greenNote[hidden] { display: none; }
+  #autoNote { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; background: rgba(24,26,30,.92); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  #autoNote[hidden] { display: none; }
   #greenNote .gnActs { display: flex; gap: 6px; }
   #msg .go b { display: block; font-size: 24px; color: var(--acc); }
   #msg .go span { color: var(--dim); }
@@ -137,6 +139,7 @@
   <div id="screenWrap">
     <canvas id="screen" width="640" height="480" tabindex="0"></canvas>
     <div id="msg"></div>
+    <div id="autoNote" hidden><span id="autoText"></span><span class="gnActs"><button id="autoStop">やめる</button></span></div>
     <div id="greenNote" hidden><span>このソフトはグリーンモニタに表示していません(実機と同じ)。カラー画面で映ります。</span><span class="gnActs"><button id="greenToColor">カラーにする</button><button id="greenClose">閉じる</button></span></div>
   </div>
   <div id="osk"></div>
@@ -252,17 +255,17 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611301619"></script>
-<script src="js/fdc.js?v=202611301619"></script>
-<script src="js/pit8253.js?v=202611301619"></script>
-<script src="js/tape.js?v=202611301619"></script>
-<script src="js/mz.js?v=202611301619"></script>
-<script src="js/sheath.js?v=202611301619"></script>
-<script src="js/audio.js?v=202611301619"></script>
-<script src="js/font16.js?v=202611301619"></script>
-<script src="js/keymap.js?v=202611301619"></script>
-<script src="js/store.js?v=202611301619"></script>
-<script src="js/state.js?v=202611301619"></script>
-<script src="js/ui.js?v=202611301619"></script>
+<script src="js/z80.js?v=202611301642"></script>
+<script src="js/fdc.js?v=202611301642"></script>
+<script src="js/pit8253.js?v=202611301642"></script>
+<script src="js/tape.js?v=202611301642"></script>
+<script src="js/mz.js?v=202611301642"></script>
+<script src="js/sheath.js?v=202611301642"></script>
+<script src="js/audio.js?v=202611301642"></script>
+<script src="js/font16.js?v=202611301642"></script>
+<script src="js/keymap.js?v=202611301642"></script>
+<script src="js/store.js?v=202611301642"></script>
+<script src="js/state.js?v=202611301642"></script>
+<script src="js/ui.js?v=202611301642"></script>
 </body>
 </html>
