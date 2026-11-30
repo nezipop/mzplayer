@@ -16,7 +16,7 @@
   const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
   // ---- what is loaded ----
-  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null };   // drive: { name, key, bytes }
+  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null, sos: { mz2000: {}, mz80b: {} } };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
   window.mzAudio = audio;   // for looking inside from the console
@@ -490,6 +490,7 @@
     if (window.MZState.isState(bytes)) return 'state';
     if (window.MZ.isMze(bytes)) return 'mze';
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
+    if (sosPart(bytes) && sosPart(bytes).part === 'sos') return 'sos';   // S-OS SWORD itself (-> the ROM card)
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
     if (/\.cas$/.test(n)) return 'cas';
     if (Tape.isObj(bytes)) return 'obj';   // THE SENTINEL's S-OS files
@@ -520,6 +521,7 @@
         else if (kind === 'cas' && Tape.wavPulses(w)) tapes.push({ name: f.name, bytes: w });
         else await ask(f.name + ': 録音からテープの中身を読み取れませんでした。', [{ label: 'OK', value: 1 }]);
       }
+      else if (kind === 'sos') await setSos(f.name, bytes);
       else if (kind === 'obj') { const m = Tape.objToMZT(bytes, f.name); if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m }); else ask(f.name + ' は S-OS のファイル(.obj)の形になっていませんでした。', [{ label: 'OK', value: 1 }]); }
       else if (kind === 'tape') tapes.push({ name: f.name, bytes });
       else if (kind === 'ipl' || kind === 'font') await setRom(kind, f.name, bytes);
@@ -568,10 +570,11 @@
   //   loads the file and starts it; when it ends, SHEATH's monitor (#).
   async function sheathNote(name, f) {
     if (running && (mz.sos || !mz.iplMode)) return;
+    const real = sosSystem(set.model) ? 'ROM の欄の S-OS(' + (set.model === 'mz80b' ? 'MZ-80B' : 'MZ-2000 / 2200') + ')' : sosDisk() ? 'ドライブ 1 の S-OS のディスク' : '';
     const r = await ask('「' + name + '」は S-OS 用のプログラムのようです。SHEATH(S-OS 互換)で起動しますか?\n\n' +
       'SHEATH は、S-OS の働きをプレイヤーがまねて動かします(S-OS 本体は要りません)。プログラムが終わると SHEATH のモニタ(#)になります。\n\n' +
-      (sosDisk() ? '「本物の S-OS で起動」は、ドライブ 1 の S-OS のディスクで起動して、読み込みと起動の命令をプレイヤーが代わりに打ちます。\n\n' : '') +
-      '「やめる」を押すと、テープを入れただけにします。', [{ label: 'SHEATH で起動', value: 1 }].concat(sosDisk() ? [{ label: '本物の S-OS で起動', value: 2 }] : []));
+      (real ? '「本物の S-OS で起動」は、' + real + 'で起動して、読み込みと起動の命令をプレイヤーが代わりに打ちます。\n\n' : '') +
+      '「やめる」を押すと、テープを入れただけにします。', [{ label: 'SHEATH で起動', value: 1 }].concat(real ? [{ label: '本物の S-OS で起動', value: 2 }] : []));
     if (r.value === 1) sheathStart(f.name);
     else if (r.value === 2) realSosStart(f);
   }
@@ -588,6 +591,8 @@
   function realSosStart(f) {
     if (!running && set.sound) audio.start();
     showMsg(''); powerOn();
+    const sys = sosSystem(set.model);   // S-OS from the ROM card: monitor + S-OS, started as the IPL would start it
+    if (sys) mz.runFile('S-OS SWORD', sys, 0, 0, 'sos');
     const name = f.name.trim(), hex4 = v => v.toString(16).toUpperCase().padStart(4, '0');
     const lines = () => { const w = mz.e8 & 0x20 ? 80 : 40, out = []; for (let r = 0; r < 25; r++) { let l = ''; for (let c = 0; c < w; c++) { const ch = mz.txt[r * w + c]; l += ch >= 32 && ch < 127 ? String.fromCharCode(ch) : ' '; } if (l.trim()) out.push(l.trim()); } return out; };
     const last = () => { const l = lines(); return l.length ? l[l.length - 1] : ''; };
@@ -675,6 +680,43 @@
   function iplKind(bytes) {
     let s = ''; for (const b of bytes) s += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '\n';
     return /Floppy diskette/.test(s) ? 'ipl80b' : /Floppy disk/.test(s) ? 'ipl' : null;
+  }
+  // ---- S-OS on the ROM card (2026-11-30, the user's decision): per machine, S-OS SWORD itself (SWORD2000.mzt /
+  //   SWORD80B.mzt: 1A00h bytes at 1300h) and the monitor it runs on (MZ-1Z001M / SB-1520: the first 1300h bytes of the
+  //   user's BASIC, MZ-1Z001 / SB-5520).  Together, as the archive's README makes a boot tape: monitor + S-OS, the
+  //   monitor's 00AEh = JP 1300h -> "本物の S-OS で起動" without a disk.  Kept in this browser only.
+  //   Which: S-OS's #VER code LD HL,1120h (MZ-2000) / 1020h (MZ-80B); the monitor's name in the BASIC.
+  function sosPart(bytes) {
+    if (bytes.length < 128 + 0x1000) return null;
+    const h = bytes.subarray(0, 128), size = h[0x12] | (h[0x13] << 8), load = h[0x14] | (h[0x15] << 8), body = bytes.subarray(128, 128 + size);
+    if (h[0] !== 1) return null;
+    const has = (b, s, n) => { const k = Array.from(s, c => c.charCodeAt(0)); for (let i = 0; i + k.length <= Math.min(b.length, n); i++) { let j = 0; while (j < k.length && b[i + j] === k[j]) j++; if (j === k.length) return true; } return false; };
+    if (load === 0x1300 && size >= 0x1000 && size <= 0x2000) {
+      for (let i = 0; i + 2 < 256; i++) if (body[i] === 0x21 && body[i + 1] === 0x20 && (body[i + 2] === 0x11 || body[i + 2] === 0x10)) return { part: 'sos', fam: body[i + 2] === 0x11 ? 'mz2000' : 'mz80b', body };
+      return null;
+    }
+    if (size > 0x1300 && load === 0) {
+      if (has(body, 'MZ-1Z001M', 0x1300)) return { part: 'mon', fam: 'mz2000', body: body.subarray(0, 0x1300) };
+      if (has(body, 'SB-1520', 0x1300)) return { part: 'mon', fam: 'mz80b', body: body.subarray(0, 0x1300) };
+    }
+    return null;
+  }
+  const sosFam = m => m === 'mz80b' ? 'mz80b' : 'mz2000';
+  function sosSystem(model) {
+    const s = media.sos[sosFam(model)]; if (!s.sos || !s.mon) return null;
+    const sys = new Uint8Array(0x1300 + s.sos.length); sys.set(s.mon); sys.set(s.sos, 0x1300);
+    sys[0xAE] = 0xC3; sys[0xAF] = 0x00; sys[0xB0] = 0x13;   // the monitor starts S-OS (the README's patch)
+    return sys;
+  }
+  async function setSos(name, bytes, row) {
+    const p = sosPart(bytes);
+    if (!p) { ask(name + ' は、S-OS SWORD(SWORD2000.mzt / SWORD80B.mzt)でも、モニタの元になる BASIC(MZ-1Z001 系 / SB-5520)でもありませんでした。', [{ label: 'OK', value: 1 }]); return; }
+    const fam = p.fam, s = media.sos[fam];
+    s[p.part] = new Uint8Array(p.body); s[p.part + 'Name'] = name;
+    await Store.put('rom:' + p.part + (fam === 'mz80b' ? '80b' : '2000'), { name, bytes: s[p.part] });
+    showRoms();
+    if (row && row !== fam) ask(name + ' は ' + (fam === 'mz80b' ? 'MZ-80B' : 'MZ-2000 / 2200') + ' 用だったので、その行に入れました。', [{ label: 'OK', value: 1 }]);
+    else if (!s.sos || !s.mon) ask(name + ' を入れました。' + (s.sos ? 'モニタの元になる BASIC(' + (fam === 'mz80b' ? 'SB-5520' : 'MZ-1Z001 など') + ')の MZT も' : 'S-OS SWORD の MZT も') + '読み込むと、本物の S-OS で起動できます。', [{ label: 'OK', value: 1 }]);
   }
   async function setRom(kind, name, bytes, slot) {
     if (kind === 'ipl') {
@@ -770,6 +812,10 @@
   function showRoms() {
     $('iplName').textContent = media.ipl ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
     $('ipl80bName').textContent = media.ipl80b ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
+    for (const fam of ['mz2000', 'mz80b']) {
+      const s = media.sos[fam], el = $(fam === 'mz80b' ? 'sos80bName' : 'sos2000Name');
+      el.textContent = s.sos && s.mon ? 'S-OS とモニタあり(本物の S-OS で起動)' : s.sos ? 'S-OS あり・モニタ(BASIC)待ち' : s.mon ? 'モニタあり・S-OS 待ち' : 'なし(SHEATH で起動)';
+    }
     $('fontName').textContent = media.font ? '読み込み済み' : 'なし(プレイヤーの文字)';
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -847,6 +893,10 @@
   $('fontFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('font', f.name, b)); e.target.value = ''; });
   $('iplDel').addEventListener('click', () => { media.ipl = null; Store.del('rom:ipl'); showRoms(); });
   $('ipl80bDel').addEventListener('click', () => { media.ipl80b = null; Store.del('rom:ipl80b'); showRoms(); });
+  for (const [fam, k] of [['mz2000', '2000'], ['mz80b', '80b']]) {
+    $('sos' + k + 'File').addEventListener('change', async e => { const fs = Array.from(e.target.files); e.target.value = ''; for (const f of fs) await setSos(f.name, await readFile(f), fam); });
+    $('sos' + k + 'Del').addEventListener('click', () => { media.sos[fam] = {}; Store.del('rom:sos' + k); Store.del('rom:mon' + k); showRoms(); });
+  }
   $('fontDel').addEventListener('click', () => { media.font = null; Store.del('rom:font'); showRoms(); draw(); });
   // the demo disks (the author's own games, in demo/)
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', async () => {
@@ -1036,6 +1086,9 @@
     const ipl = await Store.get('rom:ipl'), ipl80b = await Store.get('rom:ipl80b'), fnt = await Store.get('rom:font');
     if (ipl) media.ipl = new Uint8Array(ipl.bytes);
     if (ipl80b) media.ipl80b = new Uint8Array(ipl80b.bytes);
+    for (const [fam, k] of [['mz2000', '2000'], ['mz80b', '80b']]) for (const part of ['sos', 'mon']) {
+      const r = await Store.get('rom:' + part + k); if (r) { media.sos[fam][part] = new Uint8Array(r.bytes); media.sos[fam][part + 'Name'] = r.name; }
+    }
     // before 2026-11-30 there was one IPL slot: an MZ-80B ROM kept there moves to its own (if that is free)
     if (media.ipl && iplKind(media.ipl) === 'ipl80b') {
       if (!media.ipl80b) { media.ipl80b = media.ipl; await Store.put('rom:ipl80b', ipl); }
