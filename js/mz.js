@@ -16,20 +16,22 @@
   const PIT8253 = g.PIT8253 || require('./pit8253.js').PIT8253;
   const CPU_HZ = 4000000;
   const PIT_DIV = 128;                 // 4 MHz / 128 = 31.25 kHz (a real MZ-2000: CLOCKTST2, 1920 ticks = 63.3 s, i.e. 32.768 ms + hand delay)
-  // the screen's timing in CPU T states, fitted to E1HTEST on a real MZ-2000 (2026-11-28: ONES 1097h, EDGE01 04B3h,
-  //   MAX1 0195h, MAX0 4, a frame about 19.4 x 3400 T).  This gives ONES 1098h, EDGE01 04B9h, MAX1 0193h, MAX0 4.
-  //   (The manual's 15.75 kHz / 60 Hz would be 254 T x 262 lines; the real machine's E1h does not fit that.)
-  const LINE_T = 239;                  // one line
-  const LINES = 284, VIS_LINES = 200;  // 200 shown, 84 in the vertical blanking
-  const FRAME_T = LINE_T * LINES;      // 67876 T, about 59 Hz
-  const HVIS_T = 163;                  // the shown part of a line (E1h bit 0 is 1 in the rest, and in the vertical blanking).
-                                       //   V-RAM waits end at the same point of a line
-  const FREE_FROM = HVIS_T, FREE_LEN = LINE_T - HVIS_T, WAIT_REL = HVIS_T;   // the free part of a line (from, length), and where a waiting access goes on
-  const WAIT_LINES = 188;              // the lines whose V-RAM accesses wait (the other 96 lines do not), fitted to VRAMTEST on a real
-                                       //   MZ-2000 (2026-11-29: G-RAM LDDR 0485 / 047E / 0486 against RAM 07BB; with waits in all 200
-                                       //   shown lines it was 044F / 044B / 044B, and moving the wait's end inside a line only jumps
-                                       //   between 4 and 5 bytes a line).  This gives 0484 / 047F / 047F, and XEL's real MZ-2200 LDIR
-                                       //   0.576 (real 0.575), reads / writes 0.555 (real 0.57).  Which 12 shown lines are free is not known (△)
+  // the screen's timing and the V-RAM wait, in CPU T states (2026-11-30, a real MZ-2000).  TRACETEST (E1h read every 23 T)
+  //   shows 4 blank + 7 shown samples, over and over: one line = 253 T (the manual's 15.75 kHz ~ 254 T), 165 T shown.
+  //   280 lines a frame (200 shown) fits E1HTEST's longest blank (MAX1 0195h) and KSTEST's frame waits (WORK 0077).
+  //   (Until 2026-11-30: 239 T x 284 lines, fitted to E1HTEST's statistics alone, and 188 waiting lines as a fudge.)
+  const LINE_T = 253;                  // one line
+  const LINES = 280, VIS_LINES = 200;  // 200 shown, 80 in the vertical blanking
+  const FRAME_T = LINE_T * LINES;      // 70840 T, about 56.5 Hz
+  const HVIS_T = 165;                  // the shown part of a line (E1h bit 0 is 1 in the rest, and in the vertical blanking)
+  // the V-RAM wait (TRACETEST, WINTEST, VRAMTEST, LINETEST, KSTEST on a real MZ-2000): an access (at its own M-cycle:
+  //   accOffset) in a waiting line outside the free part waits until WAIT_REL, 1 T before the blank starts; the free part
+  //   is FREE_LEN T from FREE_FROM.  The first WAIT_LINES lines wait: the 200 shown and 18 more.  This gives VRAMTEST
+  //   047D / 0484 / 047F (real 0485 / 047E / 0486), LINETEST's PUSH 11EE / 1295 (real 11EC / 1296), TRACETEST exactly,
+  //   KSTEST's stop with E8h = 80h.  A waited IN takes its data IO_LATE T after the wait ends.
+  //   Not explained: WINTEST's probes just after a wait (N 0-3, 225-239) wait a whole line on the real machine, and its "7"
+  const FREE_FROM = 165, FREE_LEN = 90, WAIT_REL = 164, IO_LATE = 1;
+  const WAIT_LINES = 218;
 
   class MZ {
     constructor(opt) {
@@ -59,7 +61,7 @@
       this.pa = 0xff; this.pb_in = 0; this.pc = 0; this.ppiMode = 0x82;
       this.e8 = 0; this.f4 = 0; this.f5 = 7; this.f6 = 0; this.f7 = 0;
       this.iplMode = true;
-      this.vramWait = opt.vramWait !== false; this.waitT = 0; this.ioWait = opt.ioWait !== false;
+      this.vramWait = opt.vramWait !== false; this.waitT = 0; this.ioWait = opt.ioWait !== false; this.accT = opt.accT !== false; this.grace = opt.grace || 0; this.ioLate = opt.ioLate !== undefined ? opt.ioLate : IO_LATE; this.relT = -1e9; this.waitAt = opt.waitAt !== undefined ? opt.waitAt : 1;
       this.lineT = opt.lineT || LINE_T; this.lines = opt.lines || LINES; this.hvisT = opt.hvisT || HVIS_T; this.waitLines = opt.waitLines || WAIT_LINES;
       const o = (k, d) => opt[k] !== undefined ? opt[k] : d; this.freeFrom = o('freeFrom', FREE_FROM); this.freeLen = o('freeLen', FREE_LEN); this.waitRel = o('waitRel', WAIT_REL);   // screen timing
       this.iplResetAt = -1;                    // the time a BST (PC3 = 0) turns into an IPL reset
@@ -119,7 +121,14 @@
         //   an I/O access whose full 16-bit address is in the open G-RAM / text window waits like a V-RAM access (KSTEST
         //   2026-11-30: with E8h = 80h, `IN A,(E1h)` with A = FCh never saw the display start; BREAK, which turns A into
         //   BCh, let it go on).  Not known for the MZ-80B: not done there
-        inp(p) { if (self.ioWait && self.inWindow(p)) self.vwait(); return self.inp(p & 0xff, p); },
+        inp(p) {
+          if (self.ioWait && self.inWindow(p)) {
+            const t0 = self.cpu.t; self.vwait();
+            // a waited IN takes its data a little after the wait ends (T3 after the last wait state): read it then
+            if (self.cpu.t !== t0 && self.ioLate) { self.cpu.t += self.ioLate; const v = self.inp(p & 0xff, p); self.cpu.t -= self.ioLate; return v; }
+          }
+          return self.inp(p & 0xff, p);
+        },
         outp(p, v) { if (self.ioWait && self.inWindow(p)) self.vwait(); self.outp(p & 0xff, v, p); }
       };
       this.cpu = new Z80(mem, io);
@@ -151,12 +160,60 @@
     //      Only the first WAIT_LINES lines wait (VRAMTEST) ----
     vwait() {
       if (!this.vramWait) return;
-      const c = this.cpu, L = this.lineT, f = c.t % (L * this.lines), line = (f / L) | 0;
+      const c = this.cpu, L = this.lineT;
+      let t = c.t;
+      if (this.accT && c.inData && !c.iInt) {                            // a data access: its own M-cycle (2026-11-30)
+        const o = this.accOffset(c.ipc, c.acc - 1);
+        if (o !== null) t = c.t0 + c.wacc + o + this.waitAt;
+      }
+      const f = t % (L * this.lines), line = (f / L) | 0;
       if (line >= this.waitLines) return;
       const h = f - line * L;
       if ((h - this.freeFrom + L) % L < this.freeLen) return;           // in the free part
+      if (this.grace && t - this.relT < this.grace) return;               // just after a wait ended: still free (grace)
       let w = (this.waitRel - h + L) % L; if (w === 0) w = L;            // on at the next WAIT_REL
-      c.t += w; this.waitT += w; if (this.onwait) this.onwait(w);
+      c.t += w; c.wacc += w; this.waitT += w; this.relT = t + w; if (this.onwait) this.onwait(w);
+    }
+    // the byte at a, as the CPU would fetch it, but without a V-RAM wait (to decode the instruction being run)
+    peek(a) {
+      a &= 0xffff;
+      if (this.iplMode) { if (a >= 0x8000) return this.ram[a - 0x8000]; if (a < 0x800 && this.iplRom) return this.iplRom[a]; return 0xff; }
+      return this.ram[a];
+    }
+    // where the k-th data read / write (0 = the first) of the instruction at pc starts, in T from the start of the
+    //   instruction (its first prefix), from the Z80's M-cycles.  null = not known (then the end of the instruction is used)
+    accOffset(pc, k) {
+      let p = 0, op = this.peek(pc), px = 0;
+      while (op === 0xDD || op === 0xFD) { px = 1; p++; op = this.peek(pc + p); }
+      const b = 4 * p, at = list => (k < list.length ? b + list[k] : null);
+      if (op === 0xCB) {
+        if (px) { const o2 = this.peek(pc + p + 2); return at((o2 & 0xc0) === 0x40 ? [12] : [12, 16]); }   // (IX+d): d, op, read 4, write
+        const o2 = this.peek(pc + p + 1); if ((o2 & 7) !== 6) return null;
+        return at((o2 & 0xc0) === 0x40 ? [8] : [8, 12]);
+      }
+      if (op === 0xED) {
+        const o2 = this.peek(pc + p + 1);
+        if ((o2 & 0xe4) === 0xa0) return at((o2 & 3) === 0 ? [8, 11] : (o2 & 3) === 1 ? [8] : (o2 & 3) === 2 ? [13] : [9]);   // LDI.., CPI.., INI.., OUTI..
+        if ((o2 & 0xc7) === 0x43) return at([14, 17]);                    // LD (nn),rr / LD rr,(nn)
+        if (o2 === 0x67 || o2 === 0x6f) return at([8, 15]);               // RRD / RLD
+        if ((o2 & 0xc7) === 0x45) return at([8, 11]);                     // RETN / RETI
+        return null;
+      }
+      const hlMem = ((op & 0xc7) === 0x46 && op !== 0x76) || (op >= 0x70 && op <= 0x77 && op !== 0x76) || op === 0x36 ||
+        (op & 0xc7) === 0x86 || op === 0x34 || op === 0x35;
+      if (px && hlMem) return at(op === 0x34 || op === 0x35 ? [12, 16] : [12]);   // (IX+d): op, d, 5 inside (or n + 2)
+      if (hlMem) return at(op === 0x36 ? [7] : op === 0x34 || op === 0x35 ? [4, 8] : [4]);
+      if (op === 0x0a || op === 0x1a || op === 0x02 || op === 0x12) return at([4]);
+      if (op === 0x3a || op === 0x32) return at([10]);
+      if (op === 0x2a || op === 0x22) return at([10, 13]);
+      if ((op & 0xcf) === 0xc5) return at([5, 8]);                        // PUSH
+      if ((op & 0xcf) === 0xc1) return at([4, 7]);                        // POP
+      if (op === 0xcd || (op & 0xc7) === 0xc4) return at([11, 14]);       // CALL
+      if ((op & 0xc7) === 0xc7) return at([5, 8]);                        // RST
+      if (op === 0xc9) return at([4, 7]);                                 // RET
+      if ((op & 0xc7) === 0xc0) return at([5, 8]);                        // RET cc
+      if (op === 0xe3) return at([4, 7, 11, 14]);                         // EX (SP),HL
+      return null;
     }
     // is the 16-bit address a in the open V-RAM window (MZ-2000 / MZ-2200)?
     inWindow(a) {
