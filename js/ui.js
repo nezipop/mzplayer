@@ -42,6 +42,7 @@
   }
   function powerOn(st, ipl) {
     if (!st) setPaused(false);
+    greenSince = -1; greenCheckAt = 0; greenClosed = false; if (greenNote) greenNote.hidden = true;
     build(st, ipl); held.clear(); osk.clear(); syncKeys(); draw(); showDrives(); showTape();
     running = true; last = performance.now();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
@@ -114,11 +115,33 @@
     }
     if (keyPending) syncKeys();   // English keyboard: a key waiting for its SHIFT (SHIFT_LEAD)
     if (mz.dirty) draw();
+    checkGreen();
     if (mz.tape.playing) showTapePos();
     if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); }
     requestAnimationFrame(frame);
   }
   function showMsg(html) { msg.innerHTML = html; msg.hidden = !html; }
+
+  // ---- the green monitor turned off (2026-11-30, the user's decision) ----
+  //   F6h bit 3 = 1 takes the graphics off the green monitor, as on the real machine (games for the colour monitor,
+  //   e.g. Inufuto's Aerial / MAZY, write 0Fh).  Drawn the real way, the green screen stays black and looks as if the
+  //   file did not load.  When the green screen has been all black with bit 3 set for 3 s of the MZ's time, say so and
+  //   offer the colour monitor.  Not on the MZ-80B (no such bit).  [閉じる] keeps it away until the next power on / reset.
+  const GREEN_NOTE_T = 3 * window.MZ.CPU_HZ;
+  let greenSince = -1, greenCheckAt = 0, greenClosed = false;
+  const greenNote = $('greenNote');
+  function greenDark() { for (let i = 0; i < out32.length; i++) if (out32[i] !== 0xff000000) return false; return true; }
+  function showGreenNote(on) { if (greenNote.hidden === on) greenNote.hidden = !on; }
+  function checkGreen() {
+    if (!(set.monitor === 'green' && !mz.is80b && (mz.f6 & 8) && !greenClosed)) { greenSince = -1; showGreenNote(false); return; }
+    if (mz.cpu.t < greenCheckAt) return;
+    greenCheckAt = mz.cpu.t + window.MZ.CPU_HZ / 10;
+    if (!greenDark()) { greenSince = -1; showGreenNote(false); return; }
+    if (greenSince < 0) greenSince = mz.cpu.t;
+    if (mz.cpu.t - greenSince >= GREEN_NOTE_T) showGreenNote(true);
+  }
+  $('greenToColor').addEventListener('click', () => { set.monitor = 'color'; $('monitor').value = 'color'; saveSet(); showGreenNote(false); draw(); canvas.focus(); });
+  $('greenClose').addEventListener('click', () => { greenClosed = true; showGreenNote(false); canvas.focus(); });
 
   // ---- keys ----
   const held = new Set(), osk = new Set();

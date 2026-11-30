@@ -20,6 +20,9 @@
   #screenWrap.dots #screen { aspect-ratio: 16 / 10; }
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.72); padding: 20px; }
   #msg[hidden] { display: none; }
+  #greenNote { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; background: rgba(24,26,30,.92); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  #greenNote[hidden] { display: none; }
+  #greenNote .gnActs { display: flex; gap: 6px; }
   #msg .go b { display: block; font-size: 24px; color: var(--acc); }
   #msg .go span { color: var(--dim); }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
@@ -131,6 +134,7 @@
   <div id="screenWrap">
     <canvas id="screen" width="640" height="480" tabindex="0"></canvas>
     <div id="msg"></div>
+    <div id="greenNote" hidden><span>このソフトはグリーンモニタに表示していません(実機と同じ)。カラー画面で映ります。</span><span class="gnActs"><button id="greenToColor">カラーにする</button><button id="greenClose">閉じる</button></span></div>
   </div>
   <div id="osk"></div>
   <details class="card fold" id="foldState">
@@ -228,6 +232,7 @@
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
       <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
+      <li><b>画面が真っ黒のまま</b>のときは、まず<b>機種</b>(MZ-80B 用のソフトを MZ-2000 で動かすなど)と<b>モニタ</b>を確かめてください。カラー画面向けのソフトには、グリーンモニタに何も出さないものがあります(実機と同じ)。そのときは画面の上に知らせが出ます。ドライブ 1 にディスクがあるとそちらが先に起動し、IPL ROM を読み込んでいると「Press F or C」で C を押すとテープから起動します。</li>
       <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。</li>
       <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
       <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を保存</b>で MZ の画面だけを PNG にできます。</li>
@@ -242,16 +247,16 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202611300040"></script>
-<script src="js/fdc.js?v=202611300040"></script>
-<script src="js/pit8253.js?v=202611300040"></script>
-<script src="js/tape.js?v=202611300040"></script>
-<script src="js/mz.js?v=202611300040"></script>
-<script src="js/audio.js?v=202611300040"></script>
-<script src="js/font16.js?v=202611300040"></script>
-<script src="js/keymap.js?v=202611300040"></script>
-<script src="js/store.js?v=202611300040"></script>
-<script src="js/state.js?v=202611300040"></script>
-<script src="js/ui.js?v=202611300040"></script>
+<script src="js/z80.js?v=202611301100"></script>
+<script src="js/fdc.js?v=202611301100"></script>
+<script src="js/pit8253.js?v=202611301100"></script>
+<script src="js/tape.js?v=202611301100"></script>
+<script src="js/mz.js?v=202611301100"></script>
+<script src="js/audio.js?v=202611301100"></script>
+<script src="js/font16.js?v=202611301100"></script>
+<script src="js/keymap.js?v=202611301100"></script>
+<script src="js/store.js?v=202611301100"></script>
+<script src="js/state.js?v=202611301100"></script>
+<script src="js/ui.js?v=202611301100"></script>
 </body>
 </html>
