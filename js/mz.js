@@ -47,6 +47,7 @@
       const gsize = this.is80b ? 8192 : 16384;
       this.gram = [new Uint8Array(gsize), new Uint8Array(gsize), new Uint8Array(gsize)];
       this.txt = new Uint8Array(4096);
+      this.sos = null;                         // SHEATH (S-OS 互換, sheath.js) while it is on
       this.keys = new Uint8Array(16);          // keys[row] = the bits of the keys held down (1 = down)
       this.dirty = true;
       this.onspeaker = null;                   // (t, v): v = 05h speaker on / 04h off
@@ -327,7 +328,7 @@
       this.iplReset();
     }
     iplReset() {
-      this.iplMode = true; this.iplResetAt = -1;
+      this.iplMode = true; this.iplResetAt = -1; this.sos = null;   // SHEATH off
       this.cpu.reset();
       this.dirty = true;
       if (this.onreset) this.onreset('ipl');
@@ -441,6 +442,7 @@
     // put a program where it says and start it (normal map), as a monitor or Disk BASIC would after loading it
     runFile(name, body, load, exec, from) {
       this.iplPending = false;
+      this.sos = null;
       if (this.iplMode) {                         // set up the hardware the way the IPL leaves it
         this.outp(0xE3, 0x82); this.outp(0xE2, 0x58); this.outp(0xE8, 0x13);
         this.setPA(this.is80b ? 0x12 : 0xFF, true);   // the IPL ends with port A = FFh (normal screen, not reversed); the MZ-80B's rests at 12h
@@ -474,6 +476,8 @@
       }
       const c = this.cpu, lim = c.t + dt;
       while (c.t < lim) {
+        // SHEATH (S-OS 互換, sheath.js): a call into S-OS's table is done by the player
+        if (this.sos && c.pc >= 0x1F80 && c.pc < 0x2036 && this.sosCall(c.pc)) continue;
         c.step();
         if (this.iplResetAt >= 0 && c.t >= this.iplResetAt) { this.iplReset(); if (this.iplPending) this.iplBoot(); }
       }
@@ -482,6 +486,7 @@
     //   the user chooses it: e.g. 1300h = SB-5520's warm entry for a BASIC + program image)
     loadSnapshot(buf, start) {
       const d = new Uint8Array(buf);
+      this.sos = null;
       this.ram.set(d.subarray(0, 65536));
       this.iplPending = false; this.iplResetAt = -1; this.iplMenu = 0;
       this.gameId = MZ.sig(d.subarray(0, 0x1000));
@@ -497,6 +502,7 @@
     //   are those of MZ-1Z002 at Ready; the planes are shown if they hold anything.
     static isMze(d) { return d.length >= 0x1e000 && d[0] === 0x45 && d[1] === 0x4d && d[2] === 0x55 && d[3] === 0x5a; }
     loadMze(buf) {
+      this.sos = null;
       const d = new Uint8Array(buf), w = o => d[o] | (d[o + 1] << 8);
       this.ram.set(d.subarray(0x1000, 0x11000));
       this.txt.set(d.subarray(0x11000, 0x12000));
@@ -603,5 +609,5 @@
   }
   MZ.CPU_HZ = CPU_HZ; MZ.FRAME_T = FRAME_T;
   g.MZ = MZ;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { MZ };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { MZ }; require('./sheath.js'); }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
