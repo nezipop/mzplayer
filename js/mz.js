@@ -304,7 +304,7 @@
         // the IPL ROM has just loaded a tape: a file that is not made for the IPL (see Tape.iplStyle) is put where its
         // header says instead and started there, as the player's own IPL does
         const f = this.tape.fileForHeader(this.ram.subarray(0x4F00, 0x4F80));
-        if (f && !this.tape.constructor.iplStyle(f)) { this.runFile(f.name, f.body, f.load, f.exec, 'tape'); this.setPA(this.is80b ? 0x12 : 0xFF, true); }
+        if (f && !this.tape.constructor.iplStyle(f)) { if (!this.startSos(f)) { this.runFile(f.name, f.body, f.load, f.exec, 'tape'); this.setPA(this.is80b ? 0x12 : 0xFF, true); } }
       }
       // which software this is (for the per-game keys): the program as the IPL read it (up to 4 KB) and its name.  The size
       //   and the name come from the record 0 / tape header the IPL left at CF00h (4F00h in the normal map), so the IPL ROM
@@ -439,6 +439,12 @@
       for (let n = 0, rec = f.rec; n < f.size; n += 256, rec++) body.set(this.fdc.record(drive, rec).subarray(0, Math.min(256, f.size - n)), n);
       return body;
     }
+    // a tape file for S-OS that the IPL is about to start (2026-11-30): without S-OS it would run wild at its first call
+    //   ("IPL is loading PAQLEE" and nothing more, after a power on with the tape left in), so start it in SHEATH
+    startSos(f) {
+      if (!MZ.isSOS || !this.sosStart || !MZ.isSOS(f)) return false;
+      this.sosStart(f); return true;
+    }
     // put a program where it says and start it (normal map), as a monitor or Disk BASIC would after loading it
     runFile(name, body, load, exec, from) {
       this.iplPending = false;
@@ -472,7 +478,7 @@
       // is put where its header says and started, as the player's own IPL does
       if (this.iplMode && this.iplRom && this.tape && this.tape.playing && this.ram[0x4F00] === 1) {
         const f = this.tape.fileForHeader(this.ram.subarray(0x4F00, 0x4F80));
-        if (f && !this.tape.constructor.iplStyle(f)) { this.tape.playing = false; this.tape.rewind(); if (this.tape.changed) this.tape.changed(); this.runFile(f.name, f.body, f.load, f.exec, 'tape'); }
+        if (f && !this.tape.constructor.iplStyle(f)) { this.tape.playing = false; this.tape.rewind(); if (this.tape.changed) this.tape.changed(); if (!this.startSos(f)) this.runFile(f.name, f.body, f.load, f.exec, 'tape'); }
       }
       const c = this.cpu, lim = c.t + dt;
       while (c.t < lim) {
