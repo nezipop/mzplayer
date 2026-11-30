@@ -200,6 +200,20 @@
       }
       for (const f of out) { const m = makeMZT([f]); this.saved.push(m); if (this.onsave) this.onsave(m, f); }
     }
+    // THE SENTINEL's S-OS files (.obj, 2026-11-30): a text header "_SOS aa llll eeee" + LF (attribute, load, exec in hex;
+    //   18 bytes), then the body.  -> an MZT named after the file (no extension, '_' -> space, upper case, up to 16 characters)
+    static isObj(d) { return d.length > 18 && d[0] === 0x5F && d[1] === 0x53 && d[2] === 0x4F && d[3] === 0x53 && d[4] === 0x20; }
+    static objToMZT(d, fileName) {
+      let i = 0; while (i < 40 && i < d.length && d[i] !== 0x0A) i++;
+      const m = /^_SOS\s+([0-9A-F]{1,2})\s+([0-9A-F]{1,4})\s+([0-9A-F]{1,4})\s*$/i.exec(String.fromCharCode(...d.subarray(0, i)));
+      if (!m) return null;
+      const body = d.subarray(i + 1), attr = parseInt(m[1], 16), load = parseInt(m[2], 16), exec = parseInt(m[3], 16);
+      const name = String(fileName || 'S-OS').replace(/\.\w+$/, '').replace(/_/g, ' ').toUpperCase().slice(0, 16);   // '_' in the file name stands for a space (MIS_COMMANDER.obj)
+      const h = new Uint8Array(128); h[0] = attr;
+      for (let k = 0; k < 17; k++) h[1 + k] = k < name.length ? name.charCodeAt(k) & 255 : 13;
+      h[0x12] = body.length & 255; h[0x13] = body.length >> 8; h[0x14] = load & 255; h[0x15] = load >> 8; h[0x16] = exec & 255; h[0x17] = exec >> 8;
+      const out = new Uint8Array(128 + body.length); out.set(h); out.set(body, 128); return out;
+    }
     // which machine a machine-code file seems to be for (2026-11-30): 'mz2000' (MZ-2000 / MZ-2200), 'mz80b', or null.
     //   From the immediate OUTs in it: F6h (graphics shown, green monitor) and F7h (the plane the CPU sees) are the
     //   MZ-2000's own; the MZ-80B does both with F4h.  So F6h or F7h -> MZ-2000; F4h without them -> MZ-80B; else null.

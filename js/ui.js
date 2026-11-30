@@ -492,6 +492,7 @@
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
     if (/\.(mzt|mzf|m12|mtw)$/.test(n)) return 'tape';
     if (/\.cas$/.test(n)) return 'cas';
+    if (Tape.isObj(bytes)) return 'obj';   // THE SENTINEL's S-OS files
     if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
     if (bytes.length === 2048 && iplKind(bytes)) return 'ipl';
     if (bytes.length === 2048) return /font|cg|char/.test(n) ? 'font' : /ipl|boot/.test(n) ? 'ipl' : 'rom?';
@@ -519,6 +520,7 @@
         else if (kind === 'cas' && Tape.wavPulses(w)) tapes.push({ name: f.name, bytes: w });
         else await ask(f.name + ': 録音からテープの中身を読み取れませんでした。', [{ label: 'OK', value: 1 }]);
       }
+      else if (kind === 'obj') { const m = Tape.objToMZT(bytes, f.name); if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m }); else ask(f.name + ' は S-OS のファイル(.obj)の形になっていませんでした。', [{ label: 'OK', value: 1 }]); }
       else if (kind === 'tape') tapes.push({ name: f.name, bytes });
       else if (kind === 'ipl' || kind === 'font') await setRom(kind, f.name, bytes);
       else if (kind === 'rom?') {
