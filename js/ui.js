@@ -13,7 +13,8 @@
   const SETKEY = 'mzplayer-settings';
   const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, drives4: false, padSize: 136, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
-  const saveSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
+  let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
+  const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
   // ---- what is loaded ----
   const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null, sos: { mz2000: {}, mz80b: {} } };   // drive: { name, key, bytes }
@@ -766,6 +767,7 @@
   }
   // what was in the drives last time
   function saveSession() {
+    if (resetting) return;
     Store.put('session', { drives: media.drives.map(d => d && { name: d.name, key: d.key, orig: d.orig }), tape: media.tape });
   }
 
@@ -865,6 +867,18 @@
     $(id).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); });
   // 使い方 next to the title: open the help at the bottom and go there
   $('helpBtn').addEventListener('click', () => { const h = $('help'); h.open = true; h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  // 初期に戻す (2026-12-01, the user's choice): the settings, what was in the drives / tape last time and the open or
+  //   closed cards go back to a first visit (a private window), then the page loads again.  Kept: the ROMs, the states,
+  //   what programs wrote on disks (disk:<hash>, found again when the same disk goes in) and each game's keys (mz2k-pads).
+  //   For "it will not open" that comes from something left in this browser (a green monitor, the wrong model ...).
+  $('resetAll').addEventListener('click', async () => {
+    const r = await ask('設定・前回入れていたディスクとテープ・欄の開閉を、初めて開いたときの状態に戻して、ページを読み込み直します。ROM・ステート・ディスクに書き込んだ中身・ゲームごとのキーの並びは残ります。' + (mz && running ? '今のゲームの続きは消えます。' : ''), [{ label: '初期に戻す', value: 1 }]);
+    if (!r.value) return;
+    resetting = true; running = false;
+    try { localStorage.removeItem(SETKEY); localStorage.removeItem(FOLDKEY); } catch (e) { /* ignore */ }
+    await Store.del('session');
+    location.reload();
+  });
   // the resets: one button that asks first (so that a slip of a finger in a game does not reset it)
   $('resetBtn').addEventListener('click', async () => {
     if (!(mz && running)) { start(); return; }
