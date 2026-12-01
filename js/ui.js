@@ -731,9 +731,19 @@
   //   MZ-80B (media.ipl80b, 'rom:ipl80b'); the machine chosen takes its own, none = the player's IPL.  A ROM opened goes
   //   where its contents say (iplKind); only one that cannot be told is asked about.
   const iplFor = model => model === 'mz80b' ? media.ipl80b : media.ipl;
-  // which IPL ROM: its menu says "F:Floppy diskette" on the MZ-80B, "F:Floppy disk" on the MZ-2000 / MZ-2200 (the two
-  //   are the same bytes); null for something else
+  // which IPL ROM: 'ipl' (MZ-2000 / MZ-2200), 'ipl80b', or null.  First by its code (2026-12-01): the MZ-2000 / MZ-2200
+  //   IPL writes F6h / F7h (graphics planes, the MZ-2000's own ports) and rests port A at FFh (LD A,F7h / FFh; OUT (E0h));
+  //   the MZ-80B's writes neither and rests port A at 12h.  Then by its menu ("F:Floppy diskette" on the MZ-80B,
+  //   "F:Floppy disk" on the MZ-2000 / MZ-2200).  A user's own IPL (changed to boot an SD card board without '/') went to
+  //   the MZ-80B row when only the menu text was looked at.
   function iplKind(bytes) {
+    let f67 = 0, a12 = 0, aFF = 0;
+    for (let i = 0; i + 3 < bytes.length; i++) {
+      if (bytes[i] === 0xD3 && (bytes[i + 1] === 0xF6 || bytes[i + 1] === 0xF7)) f67++;
+      if (bytes[i] === 0x3E && bytes[i + 2] === 0xD3 && bytes[i + 3] === 0xE0) { if (bytes[i + 1] === 0x12) a12++; else if (bytes[i + 1] === 0xFF || bytes[i + 1] === 0xF7) aFF++; }
+    }
+    if (f67 && aFF && !a12) return 'ipl';
+    if (!f67 && a12 && !aFF) return 'ipl80b';
     let s = ''; for (const b of bytes) s += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '\n';
     return /Floppy diskette/.test(s) ? 'ipl80b' : /Floppy disk/.test(s) ? 'ipl' : null;
   }
