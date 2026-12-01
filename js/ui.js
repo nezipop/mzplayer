@@ -523,11 +523,14 @@
     fp.appendChild(line(['↑', '↓', '←', '→']));
     const tkl = document.createElement('div'); tkl.className = 'tenkey';
     const tl = document.createElement('span'); tl.className = 'tl'; tl.textContent = 'テンキー'; tkl.appendChild(tl);
+    // as on the real MZ-2000 (2026-12-01, the author): 7 8 9 + / 4 5 6 - / 1 2 3 ENT / 0 00 . ENT; ENT (two rows high,
+    //   its name written downwards) is CR: table 4-5 has no place of its own for it
     const tg = document.createElement('div'); tg.className = 'tgrid';
-    for (const r of [['7', '8', '9', '-'], ['4', '5', '6', '+'], ['1', '2', '3', '00'], ['0', '.']]) {
-      const ln = line(r.map(d => ['テ' + d, d])); ln.querySelectorAll('.k').forEach(k => { k.style.background = '#1d2a33'; });
-      if (r.length < 4) for (let i = r.length; i < 4; i++) { const sp = document.createElement('span'); sp.className = 'k gap'; ln.appendChild(sp); }
-      tg.appendChild(ln);
+    for (const d of ['7', '8', '9', '+', '4', '5', '6', '-', '1', '2', '3', 'ENT', '0', '00', '.']) {
+      const k = d === 'ENT' ? keyEl('CR', 'ENT') : keyEl('テ' + d, d);
+      k.style.background = '#1d2a33';
+      if (d === 'ENT') k.classList.add('ent');
+      tg.appendChild(k);
     }
     tkl.appendChild(tg); fp.appendChild(tkl);
     box.appendChild(fp);
