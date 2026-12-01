@@ -659,15 +659,59 @@
     media.tape.push(...list);
     if (mz) { mz.tape.load(list[0].bytes, append); for (let k = 1; k < list.length; k++) mz.tape.load(list[k].bytes, true); }
     saveSession(); showTape();
-    // a tape that starts with a BASIC program (mode 2) cannot be started by the IPL ("File mode error"): say what to do
+    // a tape that starts with a BASIC program (mode 2) cannot be started by the IPL ("File mode error"): an MZ-1Z001
+    //   program (load address 545Ch) is offered to 2K BASIC; others: say what to do.  Not asked while a program runs
+    //   (the user's own BASIC at Ready reads it with LOAD)
     const first = media.tape.length ? Tape.parseMZT(media.tape[0].bytes)[0] : null;
-    if (first && first.attr === 2)
-      ask('「' + first.name.trim() + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' +
-        'お手持ちの BASIC の MZT(MZ-2000 / MZ-2200 なら MZ-1Z001 など、MZ-80B なら SB-5510 など)を先に入れて起動し、Ready が出てから' +
-        'このテープを入れて LOAD・RUN と打ってください。BASIC とこのテープを一度に選ぶと、1 本のテープとしてつながります(BASIC が先)。', [{ label: 'OK', value: 1 }]);
+    if (first && first.attr === 2) { if (!(running && !mz.iplMode)) basicNote(first); }
     else if (first && !append && window.MZ.isSOS(first)) sheathNote(list[0].name, first);
     else if (first && first.attr === 1 && !append) tapeNote(list[0].name, first);
   }
+  // ---- 2K BASIC (basic2k.js; 2026-12-02): the player's own BASICs: 2K BASIC (MZ-1Z001) and 2K COLOR BASIC
+  //   (MZ-1Z002: its colour statements, programs at 655Ch).  A BASIC program tape opened alone: [2K BASIC で動かす]
+  //   starts the one it needs (put at 0000h as the IPL would put a BASIC tape) and types LOAD, then RUN.  The
+  //   colour one when the program was saved by MZ-1Z002 (655Ch) or uses its statements (80h BCh / BDh / E4h-E6h:
+  //   COLOR, CCOLOR, BOX, PAINT, CIRCLE).  The ROM card's 起動 starts one with no typing.
+  function needsColor(f) {
+    if (f.load === 0x655C) return true;
+    const b = f.body || [];
+    for (let i = 0; i + 1 < b.length; i++) if (b[i] === 0x80 && [0xBC, 0xBD, 0xE4, 0xE5, 0xE6].includes(b[i + 1])) return true;
+    return false;
+  }
+  async function basicNote(f) {
+    const own = 'お手持ちの BASIC の MZT(MZ-2000 / MZ-2200 なら MZ-1Z001 など、MZ-80B なら SB-5510 など)を先に入れて起動し、Ready が出てから' +
+      'このテープを入れて LOAD・RUN と打ってください。BASIC とこのテープを一度に選ぶと、1 本のテープとしてつながります(BASIC が先)。';
+    const name = f.name.trim();
+    if ((f.load !== 0x545C && f.load !== 0x655C) || !window.MZBASIC2K) {
+      ask('「' + name + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' + own, [{ label: 'OK', value: 1 }]);
+      return;
+    }
+    const color = needsColor(f) && !!window.MZBASIC2KC;
+    const which = color ? '2K COLOR BASIC(MZ-1Z002 と同じように動く BASIC)' : '2K BASIC(MZ-1Z001 と同じように動く BASIC)';
+    const r = await ask('「' + name + '」は MZ-2000 / MZ-2200 の BASIC(' + (color ? 'MZ-1Z002' : 'MZ-1Z001') + ')のプログラムのようです。' +
+      'プレイヤーに付いている ' + which + 'で動かしますか?\n\n' +
+      (color ? '2K COLOR BASIC' : '2K BASIC') + ' を起動して、LOAD と RUN をプレイヤーが打ちます。' + (set.model === 'mz80b' ? 'MZ-2000 に切り替えます。' : '') +
+      '\n\nお手持ちの BASIC で動かすときは「やめる」を押して、BASIC の MZT で起動してから LOAD・RUN と打ってください。', [{ label: (color ? '2K COLOR BASIC' : '2K BASIC') + ' で動かす', value: 1 }]);
+    if (r.value) basic2kStart(name, color);
+  }
+  function basic2kStart(name, color) {
+    const B = color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;
+    if (set.model === 'mz80b') { set.model = 'mz2000'; $('model').value = set.model; saveSet(); }
+    if (!running && set.sound) audio.start();   // the button press lets the browser play sound
+    showMsg(''); powerOn();
+    mz.runFile(B.name, B.bytes(), B.load, B.exec, 'basic2k'); draw();
+    if (!name) return;
+    const lines = () => { const w = mz.e8 & 0x20 ? 80 : 40, out = []; for (let r = 0; r < 25; r++) { let l = ''; for (let c = 0; c < w; c++) { const ch = mz.txt[r * w + c]; l += ch >= 32 && ch < 127 ? String.fromCharCode(ch) : ' '; } if (l.trim()) out.push(l.trim()); } return out; };
+    const last = () => { const l = lines(); return l.length ? l[l.length - 1] : ''; };
+    autoStart([
+      { wait: () => last() === 'Ready', timeout: 10, why: B.name + ' の Ready が出ませんでした' },
+      { type: 'LOAD\r' },
+      { wait: () => { const l = lines(); if (/Error/.test(l.join('\n'))) return 'fail'; return !mz.tape.playing && last() === 'Ready' && l.indexOf('LOAD') >= 0 && l.indexOf('LOAD') < l.length - 2; }, timeout: 600, why: '「' + name + '」を読めませんでした' },
+      { type: 'RUN\r' },
+    ], B.name + ' で「' + name + '」を読み込んでいます…');
+  }
+  $('b2kBoot').addEventListener('click', () => basic2kStart(null, false));
+  $('b2kcBoot').addEventListener('click', () => basic2kStart(null, true));
   // ---- SHEATH (S-OS 互換, sheath.js; 2026-11-30): a tape for S-OS "SWORD" (MZ.isSOS) -----------------------
   //   Started as it is it would run without S-OS and go wrong, so ask whenever the tape would be started next (not
   //   while a program runs, nor in SHEATH, whose monitor reads it with L).  [SHEATH で起動]: power on, then SHEATH
