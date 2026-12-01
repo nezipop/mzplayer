@@ -91,7 +91,7 @@
   #osk .k.two { flex-direction: column; line-height: 1.1; } #osk .k .kn { font-size: 10px; color: var(--dim); }
   #osk .k.gap { visibility: hidden; }
   #osk .tenkey { display: flex; align-items: flex-start; margin-top: 6px; } #osk .tenkey .tl { font-size: 11px; color: var(--dim); padding: 14px 6px 0 2px; white-space: nowrap; } #osk .tgrid { flex: 1 1 auto; max-width: 260px; display: grid; grid-template-columns: repeat(4, 1fr); } #osk .tgrid .k.ent { grid-column: 4; grid-row: 3 / span 2; height: auto; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; }
-  #osk .padbox { display: flex; gap: 22px; align-items: center; justify-content: space-between; }
+  #osk .padbox { display: flex; gap: 22px; align-items: center; justify-content: space-between; padding-left: var(--padL, 0px); }
   #osk .dpad { position: relative; width: var(--pad, 136px); height: var(--pad, 136px); flex: none; border-radius: 50%; background: #1d2229; border: 1px solid #39414d; touch-action: none; }
   #osk .dpad span { position: absolute; color: var(--dim); font-size: 18px; transform: translate(-50%, -50%); }
   #osk .dpad.on-u .u, #osk .dpad.on-d .d, #osk .dpad.on-l .l, #osk .dpad.on-r .r { color: var(--acc); }
@@ -242,6 +242,7 @@
       <label><input type="checkbox" id="vwait" checked> V-RAM の待ちを入れる(本物の速さ)</label>
       <label><input type="checkbox" id="drives4"> ドライブを 4 台出す</label>
       <label>十字の大きさ <input type="range" id="padSize" min="100" max="168" step="4"> <span id="padSizeV"></span></label>
+      <label>十字の左の空き <input type="range" id="padLeft" min="0" max="48" step="4"> <span id="padLeftV"></span></label>
     </div>
     <details>
       <summary>キーの対応(PC → MZ)</summary>
@@ -269,7 +270,7 @@
       <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(欄の見出しにクイックの保存・読み込み。▶ で開くとスロット 3 つ。Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
       <li><b>PC のキーボード</b>は MZ のキーに対応させて送ります(対応は設定の「キーの対応」)。設定の「PC のキーボード」で、<b>日本語配列</b>(キーの位置のまま)か<b>英語配列</b>(数字・記号は打った字が MZ で出るように)を選べます。矢印キーをテンキーとして送る設定もあります(テンキーで動くゲームが多いため)。</li>
       <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「文字」= 英数字・記号(キーの下の小さい字はカナのときに出る字)、「機能」= F1〜F10・TAB・SFT LOCK・CLR・BREAK・矢印・テンキー。テンキーの ENT は CR)。SHIFT は次のキーを離すまで入ったまま。カナ・GRPH は押すたびにオン・オフが切り替わります(どちらになっているかは MZ のソフトが覚えています)。</li>
-      <li>画面のキーボードは、押している間だけ MZ のキーが押されます。キーボードの上の小さな印は、そのゲームのキーが「おすすめ」(作者の設定)・「あなた」(自分で変えた)・「標準」のどれかを表します。「✎ 編集」で変えられます(編集中は説明が出て、キーの周りが点線になります。十字の形と大きさもここで)。</li>
+      <li>画面のキーボードは、押している間だけ MZ のキーが押されます。キーボードの上の小さな印は、そのゲームのキーが「おすすめ」(作者の設定)・「あなた」(自分で変えた)・「標準」のどれかを表します。「✎ 編集」で変えられます(編集中は説明が出て、キーの周りが点線になります。十字の形・大きさ・左の空きもここで)。</li>
     </ol>
     <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません。</p>
   </details>
@@ -277,17 +278,17 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612011115"></script>
-<script src="js/fdc.js?v=202612011115"></script>
-<script src="js/pit8253.js?v=202612011115"></script>
-<script src="js/tape.js?v=202612011115"></script>
-<script src="js/mz.js?v=202612011115"></script>
-<script src="js/sheath.js?v=202612011115"></script>
-<script src="js/audio.js?v=202612011115"></script>
-<script src="js/font16.js?v=202612011115"></script>
-<script src="js/keymap.js?v=202612011115"></script>
-<script src="js/store.js?v=202612011115"></script>
-<script src="js/state.js?v=202612011115"></script>
-<script src="js/ui.js?v=202612011115"></script>
+<script src="js/z80.js?v=202612011122"></script>
+<script src="js/fdc.js?v=202612011122"></script>
+<script src="js/pit8253.js?v=202612011122"></script>
+<script src="js/tape.js?v=202612011122"></script>
+<script src="js/mz.js?v=202612011122"></script>
+<script src="js/sheath.js?v=202612011122"></script>
+<script src="js/audio.js?v=202612011122"></script>
+<script src="js/font16.js?v=202612011122"></script>
+<script src="js/keymap.js?v=202612011122"></script>
+<script src="js/store.js?v=202612011122"></script>
+<script src="js/state.js?v=202612011122"></script>
+<script src="js/ui.js?v=202612011122"></script>
 </body>
 </html>

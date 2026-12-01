@@ -11,7 +11,7 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, vwait: true, drives4: false, padSize: 136, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -420,6 +420,14 @@
       szIn.value = set.padSize; szV.textContent = set.padSize + ' px';
       szIn.addEventListener('input', () => { set.padSize = +szIn.value; szV.textContent = set.padSize + ' px'; padSize(); saveSet(); });
       bar.appendChild(sz);
+      // the room left of the pad (2026-12-01, the author: a wheel right at the screen's left edge is hard to hold)
+      const lf = document.createElement('label'); lf.className = 'padSz';
+      lf.title = '十字の左の空き(すべてのゲームで同じ。設定の欄と同じもの)';
+      lf.innerHTML = '左の空き <input type="range" min="0" max="48" step="4"> <span></span>';
+      const lfIn = lf.querySelector('input'), lfV = lf.querySelector('span');
+      lfIn.value = set.padLeft; lfV.textContent = set.padLeft + ' px';
+      lfIn.addEventListener('input', () => { set.padLeft = +lfIn.value; lfV.textContent = set.padLeft + ' px'; padSize(); saveSet(); });
+      bar.appendChild(lf);
       const addRow = document.createElement('button'); addRow.textContent = '＋ 行を足す'; addRow.disabled = prof.p.rows.length >= 4;
       addRow.addEventListener('click', () => padPick('新しい行のボタンのキー', null, k => { if (k) padSetOwn(c => c.rows.push([k])); }));
       bar.appendChild(addRow);
@@ -973,9 +981,13 @@
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   // the size of the pad of the screen keyboard (the wheel, or the left / right buttons): 100-168 px, kept in this browser
-  function padSize() { $('osk').style.setProperty('--pad', set.padSize + 'px'); $('padSize').value = set.padSize; $('padSizeV').textContent = set.padSize + ' px'; }
+  function padSize() {
+    $('osk').style.setProperty('--pad', set.padSize + 'px'); $('padSize').value = set.padSize; $('padSizeV').textContent = set.padSize + ' px';
+    $('osk').style.setProperty('--padL', set.padLeft + 'px'); $('padLeft').value = set.padLeft; $('padLeftV').textContent = set.padLeft + ' px';
+  }
   padSize();
   $('padSize').addEventListener('input', e => { set.padSize = +e.target.value; padSize(); saveSet(); });
+  $('padLeft').addEventListener('input', e => { set.padLeft = +e.target.value; padSize(); saveSet(); });
   $('drives4').checked = set.drives4;
   $('drives4').addEventListener('change', e => { set.drives4 = e.target.checked; saveSet(); showDrives(); });
   // the folded cards (ステート・ROM・設定・使い方): open or closed is kept in this browser; all closed at first
