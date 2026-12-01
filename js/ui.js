@@ -284,18 +284,19 @@
     '-': 'ホ', '^': 'ヘ', '\\': 'ヲ', '@': '゛', '[': '゜', ':': 'ケ', ']': 'ム', '?': 'ロ' };
   const sticky = new Set();
   const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
-  function keyEl(n, label, grow) {
+  //   plain: the "ゲーム" face's buttons are held while touched, SHIFT / カナ / GRPH too (a game reads them held)
+  function keyEl(n, label, grow, plain) {
     const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
     if (grow) b.style.flexGrow = grow;
     if (kanaLabels && OSK_KANA[n]) { const s = document.createElement('small'); s.className = 'kn'; s.textContent = OSK_KANA[n]; b.appendChild(s); b.classList.add('two'); }
     b.addEventListener('pointerdown', e => {
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
-      if (STICKY[n]) { const on = !sticky.has(n); if (on) sticky.add(n); else sticky.delete(n); b.classList.toggle('on', on); press(n, on); return; }
-      if (TAPKEY[n]) { if (paused || !mz) return; oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD); syncKeys(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150); return; }
+      if (STICKY[n] && !plain) { const on = !sticky.has(n); if (on) sticky.add(n); else sticky.delete(n); b.classList.toggle('on', on); press(n, on); return; }
+      if (TAPKEY[n] && !plain) { if (paused || !mz) return; oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD); syncKeys(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150); return; }
       b.classList.add('on'); press(n, true);
     });
     const up = e => {
-      if (STICKY[n] || TAPKEY[n] || !b.classList.contains('on')) return;
+      if ((!plain && (STICKY[n] || TAPKEY[n])) || !b.classList.contains('on')) return;
       e.preventDefault(); b.classList.remove('on'); press(n, false);
       if (sticky.size) setTimeout(() => { for (const s of sticky) press(s, false); sticky.clear(); $('osk').querySelectorAll('.k.on').forEach(k => { if (STICKY[k.dataset.n]) k.classList.remove('on'); }); }, 80);
     };
@@ -321,7 +322,9 @@
   //   pad: 'wheel' (default) / 'cross' (four buttons, no diagonals) / 'lr' (two buttons, left and right only) / 'none', rows: [[key, ...], ...] }
   //   where a key is an MZ key name (KEYS.NAMES) or { k: name, l: label, w: width }.  Which is used: the player's own (kept in
   //   this browser) > the author's (PAD_PRESETS, by the game's id: MZ.gameId, from the program as the IPL read it) > PAD_DEFAULT
-  const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'BREAK', w: 2 }]] };
+  // (2026-12-01, the author: games do not need BREAK; it is on the 機能 face)
+  // (2026-12-01, the author: games need SHIFT, not BREAK)
+  const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'SHIFT', w: 2 }]] };
   const PAD_PRESETS = {   // the author's own games (2026-11-29, the author's choice): the pad sends the ten-key in all of them
     gdab811b8: { name: 'XELA BLADE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }, { k: 'CR', l: '撃つ' }], [{ k: 'P', l: 'ポーズ' }]] },
     g2c333eaf: { name: 'リーベル戦記', num: true, pad: 'cross', rows: [[{ k: 'SPACE', l: '決定', w: 2 }, { k: 'テ5', l: '取消' }], ['CR', 'テ0']] },
@@ -497,7 +500,7 @@
           const b = document.createElement('span'); b.className = 'k'; b.textContent = k.l || k.k; if (k.w) b.style.flexGrow = k.w;
           b.addEventListener('click', () => padPick((ri + 1) + ' 行目のボタン', k, nk => padSetOwn(c => { if (nk) c.rows[ri][ki] = nk; else { c.rows[ri].splice(ki, 1); if (!c.rows[ri].length) c.rows.splice(ri, 1); } })));
           ln.appendChild(b);
-        } else ln.appendChild(keyEl(k.k, k.l, k.w));
+        } else ln.appendChild(keyEl(k.k, k.l, k.w, true));
       });
       if (padEdit && row.length < 5) {
         const plus = document.createElement('span'); plus.className = 'k plus'; plus.textContent = '＋';
