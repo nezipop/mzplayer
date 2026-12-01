@@ -712,6 +712,20 @@
   }
   $('b2kBoot').addEventListener('click', () => basic2kStart(null, false));
   $('b2kcBoot').addEventListener('click', () => basic2kStart(null, true));
+  $('b2kBoot2').addEventListener('click', () => basic2kStart(null, false));   // (the same in the card of the demos: 2026-12-02)
+  $('b2kcBoot2').addEventListener('click', () => basic2kStart(null, true));
+  // the BASIC sample (STAR CATCH, the author's, in demo/; basic2k/demo/STARCATCH.bas): 2K COLOR BASIC, LOAD, RUN.
+  //   The drives are emptied (as for the demos) and the tape holds the sample only (no question: it is ours)
+  $('b2kSample').addEventListener('click', async () => {
+    const b = $('b2kSample');
+    try {
+      const r = await fetch(b.dataset.demoBas); if (!r.ok) throw new Error(r.status);
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+      media.tape = [{ name: b.dataset.name + '.mzt', bytes }]; if (mz) mz.tape.load(bytes, false); saveSession(); showTape();
+      basic2kStart(b.dataset.name, needsColor(Tape.parseMZT(bytes)[0]));
+    } catch (e) { ask('サンプルを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
+  });
   // ---- SHEATH (S-OS 互換, sheath.js; 2026-11-30): a tape for S-OS "SWORD" (MZ.isSOS) -----------------------
   //   Started as it is it would run without S-OS and go wrong, so ask whenever the tape would be started next (not
   //   while a program runs, nor in SHEATH, whose monitor reads it with L).  [SHEATH で起動]: power on, then SHEATH
