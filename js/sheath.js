@@ -11,7 +11,16 @@
 //   Calls that wait (#INKEY, #GETL, #FLGET, #PAUSE, the monitor) leave the CPU at the entry and let the MZ's time pass,
 //   so the page keeps running, the keys keep coming and the state can be saved while they wait.
 //   Done: screen and keys (all), hex, special work, the tape (#FILE #ROPEN #FCB #RDD #WOPEN #WRD, monitor L / S),
-//   the monitor (#HOT: J L S DV W M ?).  Not yet: disks (#DRDSB #DWTSB #DIR #SET #RESET #NAME #KILL -> Device Offline).
+//   the monitor (#HOT: J L S DV W M ?), and (2026-12-01) the disks A: - D: = the player's drives 1-4.
+//   S-OS disks (as the MZ-2000 S-OS's own J1300 disk, and X1 S-OS disks): record n = cylinder n / 32, physical side
+//   (n / 16) & 1, sector n % 16 + 1, and the bytes as they are in the D88 (the MZ-2000 S-OS undoes the MZ's inverted
+//   data bus, so its disks hold the same bytes as the X1's; the side count is the other way round from the IPL's:
+//   S-OS's directory record 16 is the IPL's record 0, and its first entry is the IPL's boot header, inverted).
+//   FAT = record #FATPS (14): one byte a cluster (16 records), 00h free, the next cluster, or 80h + (records used - 1)
+//   for the last; 8Fh past the disk's end.  Directory = records #DIRPS (16) on, 32 bytes an entry: +0 attribute (01h
+//   machine code, 04h text; +40h write-protected "*"; FFh = the end), +1 name 13, +14 extension 3, +17 space,
+//   +18 size, +20 load, +22 start, +30 first cluster.  The answers (flags, error numbers, the file block at 1140h,
+//   what #FCB walks) are the real MZ-2000 S-OS's, compared call by call (test/sheath_disk_test.js).
 (function (g) {
   'use strict';
   function install(MZ) {
@@ -47,7 +56,7 @@
       for (let a = T0; a < T1; a++) m[a] = 0;
       for (let a = 0x1F8E; a <= 0x1FFD; a += 3) this.sosMark(a);
       for (let a = 0x2000; a <= 0x2033; a += 3) this.sosMark(a);
-      m[0x1F80] = 0xC3; m[0x1F81] = 0xE9;                      // #GETPC and [HL] (JP (HL)): done here as well
+      m[0x1F80] = 0xE1; m[0x1F81] = 0xE9;                      // #GETPC = POP HL, [HL] = JP (HL): the real S-OS's own two bytes, run by the CPU (2026-12-01; E-MATE)
       const w = (a, v) => { m[a] = v & 255; m[a + 1] = v >> 8; };
       w(0x1F7E, 0x1FFA); m[0x1F7D] = 0; m[0x1F7C] = 0; w(0x1F7A, PRCNT); w(0x1F78, XY); w(0x1F76, KBF); w(0x1F74, IBF);
       w(0x1F72, 0); w(0x1F70, 0); w(0x1F6E, 0); w(0x1F6C, STK); w(0x1F6A, 0xFFFF); w(0x1F68, 0x4000); m[0x1F67] = 0;
@@ -95,10 +104,10 @@
         case 0x1FF1: this.sosPut(32); return this.sosRet(10);                // #PRNTS
         case 0x1FEE: this.sosPut(13); return this.sosRet(10);                // #LTNL
         case 0x1FEB: if (m[XY]) this.sosPut(13); return this.sosRet(40);     // #NL
-        case 0x1FE8: { let a = c.de; for (let i = 0; i < 4096 && m[a] !== 13; i++, a = (a + 1) & 0xffff) this.sosPut(m[a]); return this.sosRet(60); }   // #MSG
-        case 0x1FE5: { let a = c.de; for (let i = 0; i < 4096 && m[a]; i++, a = (a + 1) & 0xffff) this.sosPut(m[a]); return this.sosRet(60); }         // #MSX
-        case 0x1FE2: { let a = c.pop(); for (let i = 0; i < 4096 && m[a]; i++, a = (a + 1) & 0xffff) this.sosPut(m[a]); c.pc = (a + 1) & 0xffff; c.t += 60; return true; }   // #MPRNT
-        case 0x1FDF: while (m[XY] < c.b && m[XY] < this.sosW() - 1) this.sosPut(32); return this.sosRet(400);   // #TAB
+        case 0x1FE8: { let a = c.de, i = 0; for (; i < 4096 && m[a] !== 13; i++, a = (a + 1) & 0xffff) this.sosPut(m[a]); return this.sosRet(60); }   // #MSG
+        case 0x1FE5: { let a = c.de, i = 0; for (; i < 4096 && m[a]; i++, a = (a + 1) & 0xffff) this.sosPut(m[a]); return this.sosRet(60); }         // #MSX
+        case 0x1FE2: { let a = c.pop(), i = 0; for (; i < 4096 && m[a]; i++, a = (a + 1) & 0xffff) this.sosPut(m[a]); c.pc = (a + 1) & 0xffff; c.t += 60; return true; }   // #MPRNT
+        case 0x1FDF: { while (m[XY] < c.b && m[XY] < this.sosW() - 1) this.sosPut(32); return this.sosRet(400); }   // #TAB
         case 0x1FDC: return this.sosRet(100);                                 // #LPRNT (no printer)
         case 0x1FD9: m[0x1F7C] = 1; return this.sosRet(20);                   // #LPTON
         case 0x1FD6: m[0x1F7C] = 0; return this.sosRet(20);                   // #LPTOF
@@ -131,8 +140,13 @@
         case 0x1F94: c.a = s.wk[c.hl & 0x3fff]; return this.sosRet(40);        // #PEEK
         case 0x1F91: for (let i = 0; i < c.bc; i++) m[(c.hl + i) & 0xffff] = s.wk[(c.de + i) & 0x3fff]; return this.sosRet(40 + c.bc * 21);   // #PEEK@
         case 0x1F8E: return this.sosMonitor();                                // #MON (no machine monitor: SHEATH's)
-        case 0x2000: case 0x2003: case 0x2006: case 0x200C: case 0x200F: case 0x2012: case 0x2015:
-          return this.sosErr(2, 200);                                         // disks: Device Offline (not yet)
+        case 0x2000: return this.sosDrdsb(false);                             // #DRDSB
+        case 0x2003: return this.sosDrdsb(true);                              // #DWTSB
+        case 0x2006: return this.sosDir() ? this.sosOk(4000) : this.sosErr(2, 400);   // #DIR
+        case 0x200C: return isDisk(m[0x1F5D]) ? this.sosDiskProtect(true) : this.sosErr(2, 200);    // #SET
+        case 0x200F: return isDisk(m[0x1F5D]) ? this.sosDiskProtect(false) : this.sosErr(2, 200);   // #RESET
+        case 0x2012: return isDisk(m[0x1F5D]) ? this.sosDiskName() : this.sosErr(2, 200);           // #NAME
+        case 0x2015: return isDisk(m[0x1F5D]) ? this.sosDiskKill() : this.sosErr(2, 200);           // #KILL
         case 0x2009: return this.sosRopen();                                  // #ROPEN
         case 0x2018: c.l = m[XY]; c.h = m[XY + 1]; return this.sosRet(40);    // #CSR
         case 0x201B: c.a = this.txt[(c.h * this.sosW() + c.l) & 0xfff]; return this.sosRet(60);   // #SCRN
@@ -149,7 +163,8 @@
     };
     P.sosRet = function (t) { const c = this.cpu; c.pc = c.pop(); c.t += t + 10; return true; };
     P.sosOk = function (t) { this.cpu.f &= ~1; return this.sosRet(t); };
-    P.sosErr = function (code, t) { const c = this.cpu; if (code) c.a = code; c.f |= 1; return this.sosRet(t); };
+    P.sosNz = function (t) { this.cpu.f &= ~0x41; return this.sosRet(t); };   // CY = 0 and NZ (the real S-OS's #KILL #SET #RESET #NAME #DRDSB)
+    P.sosErr = function (code, t) { const c = this.cpu; if (code) c.a = code; c.f = (c.f & ~0x40) | 1; return this.sosRet(t); };   // CY = 1 and NZ, as the real S-OS
     P.sosZ = function (z, t) { const c = this.cpu; c.f = (c.f & ~0x41) | (z ? 0x40 : 0); return this.sosRet(t); };
     P.sosPeekW = function (a) { return this.ram[a & 0xffff] | (this.ram[(a + 1) & 0xffff] << 8); };
     P.sosW = function () { return this.e8 & 0x20 ? 80 : 40; };
@@ -181,7 +196,10 @@
       else if (ch >= 32) { t[y * w + x] = CONV[ch]; if (++x >= w) { x = 0; y++; } }
       if (y > 24) { t.copyWithin(0, w, w * 25); t.fill(0, w * 24, w * 25); y = 24; }
       m[XY] = x; m[XY + 1] = y; m[PRCNT] = x; this.dirty = true;
-      this.cpu.t += 1140;   // the MZ-2000 S-OS takes about 1,200 T a character (#PRINT, measured 2026-11-30)
+      // the MZ-2000 S-OS's #PRINT, measured in the player (2026-12-01, with the V-RAM waits as on the real machine since
+      //   v8 r6): about 1,285 T a character on average (965-1,722 by when the screen is drawn), 0Ch (clear) about 60,400 T.
+      //   (1,200 T in 2026-11-30 was measured before the screen timing was put right; Invader game.Sos ran 7 % fast)
+      this.cpu.t += ch === 0x0C ? 60390 : 1265;
     };
     P.sosText = function (str) { for (let i = 0; i < str.length; i++) this.sosPut(str.charCodeAt(i)); };
     P.sosHex = function (v, n) { for (let i = n - 1; i >= 0; i--) this.sosPut('0123456789ABCDEF'.charCodeAt((v >> (i * 4)) & 15)); };
@@ -244,6 +262,7 @@
       const c = this.cpu, s = this.sos;
       s.wait = 1; s.line = []; c.sp = STK; c.pc = 0x1FFA;
       if (this.ram[XY]) this.sosPut(13);
+      if (s.dirFirst) { s.dirFirst = 0; this.sosDir(); }   // opened from an S-OS disk: its list first
       this.sosText('#'); c.t += 400; return true;
     };
     P.sosMonitorStep = function () {
@@ -257,35 +276,298 @@
           if (isNaN(a)) { this.sosMsgErr(13); return this.sosMonitorEnter(); }
           c.sp = STK; c.push(0x1FFA); c.pc = a & 0xffff; c.t += 400; return true;
         }
+        if (cmd === 'DIR') {
+          if (/^[A-D]:?$/i.test(arg)) this.ram[0x1F5D] = arg.toUpperCase().charCodeAt(0);
+          if (!this.sosDir()) this.sosMsgErr(2);
+          return this.sosMonitorEnter();
+        }
+        if (cmd === 'L' && (isDisk(this.ram[0x1F5D]) || /^[A-D]:/i.test(arg))) {   // from a disk: "Loading NAME         .EXT"
+          const t = 0x1A80; for (let i = 0; i < arg.length && i < 60; i++) this.ram[t + i] = arg.charCodeAt(i); this.ram[t + Math.min(arg.length, 60)] = 13;
+          this.sosFileName(1, t);
+          const d = this.sosDiskNo(), x = this.fdc.disks[d] ? this.sosFind(d) : null;
+          if (!this.fdc.disks[d]) { this.sosMsgErr(2); return this.sosMonitorEnter(); }
+          if (!x) { this.sosMsgErr(8); return this.sosMonitorEnter(); }
+          this.sosText('Loading ' + String.fromCharCode(...x.e.subarray(1, 14)) + '.' + String.fromCharCode(...x.e.subarray(14, 17)).trimEnd()); this.sosPut(13);
+          this.sosSetFromEntry(x.e); this.sos.dopen = { d, cl: w16(x.e, 30) };
+          const recs = this.sosChain(d, w16(x.e, 30)), ad = w16(x.e, 20), n = w16(x.e, 18);
+          if (!recs) { this.sosMsgErr(7); return this.sosMonitorEnter(); }
+          for (let k = 0, q = 0; q < n && k < recs.length; k++, q += 256) { const r = this.sosReadRec(d, recs[k]); if (r) for (let i = 0; i < 256 && q + i < n; i++) this.ram[(ad + q + i) & 0xffff] = r[i]; }
+          return this.sosMonitorEnter();
+        }
         if (cmd === 'L') { const f = this.sosTapeFind(arg); if (!f) { this.sosMsgErr(8); return this.sosMonitorEnter(); }
           this.sosText('Loading ' + f.name); this.sosPut(13);
           for (let k = 0; k < f.body.length; k++) this.ram[(f.load + k) & 0xffff] = f.body[k];
           this.sosSetFile(f); return this.sosMonitorEnter(); }
-        if (cmd === 'S') { const p = arg.split(/\s+/); const st = parseInt(p[1], 16), en = parseInt(p[2], 16), ex = p[3] ? parseInt(p[3], 16) : st;
-          if (!p[0] || isNaN(st) || isNaN(en) || en < st) { this.sosMsgErr(13); return this.sosMonitorEnter(); }
-          this.sosTapeWrite(p[0], 1, this.ram.slice(st, en + 1), st, ex); this.sosText('Saved ' + p[0]); this.sosPut(13); return this.sosMonitorEnter(); }
+        // S name:start:end[:exec] (the real S-OS's form; "S name start end [exec]" too) -> "Complete !"
+        if (cmd === 'S') {
+          let dev = null, rest = arg;
+          if (/^[A-DTS]:/i.test(rest)) { dev = rest[0].toUpperCase(); rest = rest.slice(2); }
+          const p = rest.includes(':') ? rest.split(':') : rest.split(/\s+/);
+          const nm = (p[0] || '').trim(), st = parseInt(p[1], 16), en = parseInt(p[2], 16), ex = p[3] !== undefined && p[3].trim() ? parseInt(p[3], 16) : st;
+          if (!nm || isNaN(st) || isNaN(en) || en < st || isNaN(ex)) { this.sosMsgErr(13); return this.sosMonitorEnter(); }
+          if (dev) this.ram[0x1F5D] = dev.charCodeAt(0);
+          if (isDisk(this.ram[0x1F5D])) {
+            const t = 0x1A80; for (let i = 0; i < nm.length && i < 40; i++) this.ram[t + i] = nm.charCodeAt(i); this.ram[t + Math.min(nm.length, 40)] = 13;
+            this.sosFileName(1, t);
+            const e = new Uint8Array(32); e.set(this.ram.subarray(IBF, IBF + 18)); const n = en - st + 1;
+            e[18] = n & 255; e[19] = n >> 8; e[20] = st & 255; e[21] = st >> 8; e[22] = ex & 255; e[23] = ex >> 8;
+            const data = new Uint8Array(Math.max(1, Math.ceil(n / 256)) * 256); for (let i = 0; i < data.length; i++) data[i] = this.ram[(st + i) & 0xffff];
+            const err = this.sosDiskWrite(this.sosDiskNo(), e, data);
+            if (err) { this.sosMsgErr(err); return this.sosMonitorEnter(); }
+          } else this.sosTapeWrite(nm, 1, this.ram.slice(st, en + 1), st, ex);
+          this.sosText('Complete !'); this.sosPut(13); return this.sosMonitorEnter();
+        }
+        // K name (kill) / N old:new (rename): disks only; nothing is printed when it went well (as the real S-OS)
+        if (cmd === 'K' || cmd === 'N') {
+          let rest = arg; if (/^[A-D]:/i.test(rest)) { this.ram[0x1F5D] = rest.toUpperCase().charCodeAt(0); rest = rest.slice(2); }
+          if (!isDisk(this.ram[0x1F5D])) { this.sosMsgErr(2); return this.sosMonitorEnter(); }
+          const parts = cmd === 'N' ? rest.split(':') : [rest];
+          if (!parts[0] || (cmd === 'N' && !parts[1])) { this.sosMsgErr(13); return this.sosMonitorEnter(); }
+          const t = 0x1A80, put = (at, str) => { for (let i = 0; i < str.length && i < 40; i++) this.ram[at + i] = str.charCodeAt(i); this.ram[at + Math.min(str.length, 40)] = 13; };
+          put(t, parts[0].trim()); this.sosFileName(1, t);
+          const c2 = this.cpu, sp = c2.sp, pc = c2.pc;
+          c2.push(0x1FFA);
+          if (cmd === 'N') { put(t + 0x40, parts[1].trim()); c2.de = t + 0x40; this.sosDiskName(); } else this.sosDiskKill();
+          c2.sp = sp; c2.pc = pc;
+          if (c2.f & 1) this.sosMsgErr(c2.a);
+          return this.sosMonitorEnter();
+        }
         if (cmd === 'DV') { const d = arg.toUpperCase().replace(':', ''); if (!d) { this.sosMsgErr(3); return this.sosMonitorEnter(); }
           this.ram[0x1F5D] = d.charCodeAt(0); return this.sosMonitorEnter(); }
         if (cmd === 'W') { this.sosWidth(arg === '80' ? 80 : 40); return this.sosMonitorEnter(); }
         if (cmd === '?' || cmd === 'M') {
           this.sosText('SHEATH (S-OS compatible) on MZ-2K Player'); this.sosPut(13);
-          this.sosText('J addr  L [name]  S name start end [exec]'); this.sosPut(13);
-          this.sosText('DV dev  W 40/80'); this.sosPut(13); return this.sosMonitorEnter();
+          this.sosText('J addr  L [d:]name  S [d:]name:start:end[:exec]'); this.sosPut(13);
+          this.sosText('K name  N old:new  DIR [d:]  DV dev  W 40/80'); this.sosPut(13); return this.sosMonitorEnter();
         }
         this.sosMsgErr(13); return this.sosMonitorEnter();
       });
     };
 
-    // ---- files: the tape (T / S); the disks are not done yet ----
+    // ---- the disks (A: - D:) ----
+    const isDisk = d => (d & 0xDF) >= 0x41 && (d & 0xDF) <= 0x44;
+    P.sosDiskNo = function () { return (this.ram[0x1F5D] & 0xDF) - 0x41; };
+    P.sosSector = function (drive, rec) {
+      const dk = this.fdc.disks[drive]; if (!dk || rec < 0 || (rec >> 4) >= (this.ram[0x1F66] || 80)) return null;   // not past #MXTRK tracks (Bad Record, as the real S-OS)
+      return dk.sectors(rec >> 5, (rec >> 4) & 1).find(x => x.r === (rec & 15) + 1 && x.data.length >= 256) || null;
+    };
+    P.sosReadRec = function (drive, rec) { const x = this.sosSector(drive, rec); return x ? x.data.subarray(0, 256) : null; };
+    P.sosWriteRec = function (drive, rec, bytes) {
+      const x = this.sosSector(drive, rec); if (!x) return false;
+      x.data.set(bytes.subarray(0, 256)); this.fdc.disks[drive].changed = true;
+      if (this.fdc.onwrite) this.fdc.onwrite(drive, rec >> 5, ((rec >> 4) & 1) ^ 1, (rec & 15) + 1);
+      return true;
+    };
+    const w16 = (m, a) => m[a] | (m[a + 1] << 8);
+    P.sosFatRec = function () { return w16(this.ram, 0x1F5E); };   // #FATPS
+    P.sosDirRec = function () { return w16(this.ram, 0x1F60); };   // #DIRPS
+    // the directory entries: { i, rec, off, e (32 bytes) } up to the end mark (FFh) or the end of the directory (16 records)
+    P.sosDirList = function (drive) {
+      const out = [], d0 = this.sosDirRec();
+      for (let r = 0; r < 16; r++) {
+        const d = this.sosReadRec(drive, d0 + r); if (!d) return out;
+        for (let o = 0; o < 256; o += 32) { if (d[o] === 0xFF) return out; out.push({ i: r * 8 + (o >> 5), rec: d0 + r, off: o, e: d.slice(o, o + 32) }); }
+      }
+      return out;
+    };
+    const entName = e => String.fromCharCode(...e.subarray(1, 17));
+    P.sosFind = function (drive) {
+      const want = String.fromCharCode(...this.ram.subarray(IBF + 1, IBF + 17));
+      return this.sosDirList(drive).find(x => x.e[0] !== 0 && x.e[0] !== 0xFE && entName(x.e) === want) || null;
+    };
+    // the records of a file, from its first cluster down the FAT (null: a bad FAT)
+    P.sosChain = function (drive, cl) {
+      const fat = this.sosReadRec(drive, this.sosFatRec()); if (!fat) return null;
+      const recs = [];
+      for (let n = 0; n < 256; n++) {
+        const v = fat[cl];
+        if (v >= 0x80) { for (let k = 0; k <= (v & 15); k++) recs.push(cl * 16 + k); return recs; }
+        if (v === 0) return null;
+        for (let k = 0; k < 16; k++) recs.push(cl * 16 + k);
+        cl = v;
+      }
+      return null;
+    };
+    P.sosDrdsb = function (write) {
+      const c = this.cpu, m = this.ram, d = this.sosDiskNo();
+      if (!isDisk(m[0x1F5D]) || !this.fdc.disks[d]) return this.sosErr(2, 400);
+      if (write && this.fdc.disks[d].wp) return this.sosErr(4, 400);
+      for (let k = 0; k < c.a; k++) {
+        const a = (c.hl + k * 256) & 0xffff, rec = c.de + k;
+        if (write) { if (!this.sosWriteRec(d, rec, m.slice(a, a + 256))) return this.sosErr(5, 400); }
+        else { const r = this.sosReadRec(d, rec); if (!r) return this.sosErr(5, 400); for (let i = 0; i < 256; i++) m[(a + i) & 0xffff] = r[i]; }
+      }
+      const n = c.a; c.a = 0xFF; return this.sosNz(2000 + n * 3000);
+    };
+    // #DIR: as the real S-OS lists it: "Bin* A:NAME         .EXT:SSSS:EEEE:XXXX"
+    const KIND = a => ({ 1: 'Bin', 2: 'Bas', 4: 'Asc' })[a & 0x3F] || 'Dat';
+    const h4 = v => v.toString(16).toUpperCase().padStart(4, '0');
+    P.sosDir = function () {
+      const m = this.ram, d = this.sosDiskNo();
+      if (!isDisk(m[0x1F5D]) || !this.fdc.disks[d]) return false;
+      const fat = this.sosReadRec(d, this.sosFatRec()); let free = 0; if (fat) for (let k = 0; k < 256; k++) if (fat[k] === 0) free++;
+      this.sosText('$' + free.toString(16).toUpperCase().padStart(2, '0') + ' Clusters Free'); this.sosPut(13);
+      for (const x of this.sosDirList(d)) {
+        const e = x.e; if (e[0] === 0 || e[0] === 0xFE) continue;
+        const size = w16(e, 18), load = w16(e, 20), exe = w16(e, 22);
+        this.sosText(KIND(e[0]) + (e[0] & 0x40 ? '*' : ' ') + ' ' + String.fromCharCode(m[0x1F5D] & 0xDF) + ':' + String.fromCharCode(...e.subarray(1, 14)) + '.' + String.fromCharCode(...e.subarray(14, 17)) +
+          ':' + h4(load) + ':' + h4((load + size - 1) & 0xffff) + ':' + h4(exe));
+        this.sosPut(13);
+      }
+      return true;
+    };
+    P.sosSetFromEntry = function (e) {
+      const m = this.ram;
+      for (let i = 0; i < 32; i++) m[IBF + i] = e[i];
+      m[0x1F72] = e[18]; m[0x1F73] = e[19]; m[0x1F70] = e[20]; m[0x1F71] = e[21]; m[0x1F6E] = e[22]; m[0x1F6F] = e[23];
+    };
+    P.sosDiskRopen = function () {
+      const m = this.ram, d = this.sosDiskNo(), s = this.sos;
+      if (!this.fdc.disks[d]) return this.sosErr(2, 400);
+      const x = this.sosFind(d); if (!x) return this.sosErr(8, 4000);
+      if ((x.e[0] & 0x3F) !== (m[IBF] & 0x3F)) return this.sosErr(6, 4000);
+      this.sosSetFromEntry(x.e); s.dopen = { d, cl: w16(x.e, 30) }; s.fcb = 0;
+      c0(this); return this.sosZ(true, 8000);
+    };
+    const c0 = mz => { mz.cpu.a = 0; };
+    P.sosDiskRdd = function () {
+      const m = this.ram, s = this.sos;
+      if (!s.dopen) return this.sosErr(12, 400);
+      const recs = this.sosChain(s.dopen.d, s.dopen.cl); if (!recs) return this.sosErr(7, 400);
+      const ad = w16(m, 0x1F70), n = w16(m, 0x1F72);
+      for (let k = 0, p = 0; p < n && k < recs.length; k++, p += 256) {
+        const r = this.sosReadRec(s.dopen.d, recs[k]); if (!r) return this.sosErr(5, 400);
+        for (let i = 0; i < 256 && p + i < n; i++) m[(ad + p + i) & 0xffff] = r[i];
+      }
+      c0(this); return this.sosZ(true, 4000 + n * 25);
+    };
+    // #FCB on a disk: the next directory entry (from the first, the IPL's header entry) into the file block
+    P.sosDiskFcb = function () {
+      const s = this.sos, d = this.sosDiskNo();
+      if (!this.fdc.disks[d]) return this.sosErr(2, 400);
+      const list = this.sosDirList(d), i = s.fcb || 0;
+      if (i >= list.length) { s.fcb = 0; return this.sosErr(8, 2000); }
+      s.fcb = i + 1; this.sosSetFromEntry(list[i].e); s.dopen = { d, cl: w16(list[i].e, 30) };
+      c0(this); return this.sosZ(true, 2000);
+    };
+
+    // #WOPEN / #WRD on a disk (as the real S-OS: the free clusters from the first, the FAT chain with 80h + records - 1 at
+    //   the end, the entry in the first free place of the directory; whole records from memory)
+    P.sosDiskWopen = function () {
+      const d = this.sosDiskNo(), dk = this.fdc.disks[d];
+      if (!dk) return this.sosErr(2, 400);
+      if (dk.wp) return this.sosErr(4, 400);
+      const old = this.sosFind(d);
+      if (old && (old.e[0] & 0x40)) { this.sos.wo = 0; return this.sosErr(4, 4000); }   // a write-protected file of that name
+      this.sos.wo = { d }; c0(this); return this.sosZ(true, 8000);
+    };
+    // free a file's clusters in the FAT (fat: the FAT record, changed in place)
+    const freeChain = (fat, cl) => { for (let n = 0; n < 256 && cl < 256; n++) { const v = fat[cl]; fat[cl] = 0; if (v >= 0x80 || v === 0) return; cl = v; } };
+    P.sosDirPut = function (d, x, e) { const dr = this.sosReadRec(d, x.rec).slice(); dr.set(e, x.off); return this.sosWriteRec(d, x.rec, dr); };
+    // #KILL / #SET / #RESET / #NAME: the file named by #FILE (as the real S-OS: not found 8, write-protected 4)
+    P.sosDiskKill = function () {
+      const d = this.sosDiskNo(), dk = this.fdc.disks[d]; if (!dk) return this.sosErr(2, 400);
+      const x = this.sosFind(d); if (!x) return this.sosErr(8, 4000);
+      if ((x.e[0] & 0x40) || dk.wp) return this.sosErr(4, 4000);
+      const fat = this.sosReadRec(d, this.sosFatRec()).slice(); freeChain(fat, w16(x.e, 30)); this.sosWriteRec(d, this.sosFatRec(), fat);
+      const e = x.e.slice(); e[0] = 0; this.sosDirPut(d, x, e);
+      return this.sosNz(8000);
+    };
+    P.sosDiskProtect = function (on) {
+      const d = this.sosDiskNo(), dk = this.fdc.disks[d]; if (!dk) return this.sosErr(2, 400);
+      const x = this.sosFind(d); if (!x) return this.sosErr(8, 4000);
+      if (dk.wp) return this.sosErr(4, 400);
+      const e = x.e.slice(); e[0] = on ? e[0] | 0x40 : e[0] & ~0x40; this.sosDirPut(d, x, e);
+      return this.sosNz(6000);
+    };
+    P.sosDiskName = function () {
+      const m = this.ram, d = this.sosDiskNo(), dk = this.fdc.disks[d]; if (!dk) return this.sosErr(2, 400);
+      const x = this.sosFind(d); if (!x) return this.sosErr(8, 4000);
+      if ((x.e[0] & 0x40) || dk.wp) return this.sosErr(4, 4000);
+      const keep = m.slice(IBF, IBF + 18); this.sosFileName(x.e[0], this.cpu.de);   // the new name, in #FILE's way
+      if (!isDisk(m[0x1F5D])) m[0x1F5D] = 0x41 + d;
+      const nn = m.slice(IBF + 1, IBF + 18), clash = this.sosFind(d); m.set(keep, IBF);
+      if (clash) return this.sosErr(10, 4000);
+      const e = x.e.slice(); e.set(nn, 1); this.sosDirPut(d, x, e);
+      return this.sosNz(6000);
+    };
+    P.sosDiskWrite = function (d, entry, data) {   // entry: 32 bytes without the cluster; data: the bytes (whole records are written)
+      const dk = this.fdc.disks[d]; if (!dk) return 2;
+      if (dk.wp) return 4;
+      const fr = this.sosReadRec(d, this.sosFatRec()); if (!fr) return 7;
+      const fat = fr.slice();
+      const dir = this.sosDirList(d), same = dir.find(x => x.e[0] !== 0 && x.e[0] !== 0xFE && entName(x.e) === String.fromCharCode(...entry.subarray(1, 17)));
+      if (same && (same.e[0] & 0x40)) return 4;
+      if (same) freeChain(fat, w16(same.e, 30));                     // the same name: the old file goes, its place is used
+      let slot = same ? same.i : dir.findIndex(x => x.e[0] === 0);    // else a deleted entry, or the end mark's place
+      if (slot < 0) slot = dir.length;
+      if (slot >= 128) return 9;
+      const nrec = Math.max(1, Math.ceil(data.length / 256)), ncl = Math.ceil(nrec / 16), free = [];
+      for (let k = 0; k < 256 && free.length < ncl; k++) if (fat[k] === 0) free.push(k);
+      if (free.length < ncl) return 9;
+      const f2 = fat;
+      for (let k = 0; k < ncl; k++) f2[free[k]] = k + 1 < ncl ? free[k + 1] : 0x80 + ((nrec - 1) & 15);
+      for (let r = 0; r < nrec; r++) {
+        const buf = new Uint8Array(256); buf.set(data.subarray(r * 256, r * 256 + 256));
+        if (!this.sosWriteRec(d, free[r >> 4] * 16 + (r & 15), buf)) return 5;
+      }
+      this.sosWriteRec(d, this.sosFatRec(), f2);
+      const e = entry.slice(); e[30] = free[0]; e[31] = 0;
+      const rec = this.sosDirRec() + (slot >> 3), dr = this.sosReadRec(d, rec).slice(); dr.set(e, (slot & 7) * 32);
+      this.sosWriteRec(d, rec, dr);
+      return 0;
+    };
+    P.sosDiskWrd = function () {
+      const m = this.ram, s = this.sos;
+      if (!s.wo || s.wo.d === undefined) { this.cpu.a = 12; this.cpu.f |= 0x41; return this.sosRet(400); }   // no #WOPEN (or it failed): File not Open (CY and Z, as the real S-OS)
+      const d = s.wo.d;
+      const ad = w16(m, 0x1F70), n = w16(m, 0x1F72), nrec = Math.max(1, Math.ceil(n / 256));
+      const e = new Uint8Array(32); e.set(m.subarray(IBF, IBF + 18)); e[18] = m[0x1F72]; e[19] = m[0x1F73]; e[20] = m[0x1F70]; e[21] = m[0x1F71]; e[22] = m[0x1F6E]; e[23] = m[0x1F6F];
+      const data = new Uint8Array(nrec * 256); for (let i = 0; i < data.length; i++) data[i] = m[(ad + i) & 0xffff];
+      const err = this.sosDiskWrite(d, e, data); s.wo = 0;
+      if (err) return this.sosErr(err, 4000);
+      c0(this); return this.sosZ(true, 8000 + nrec * 3000);
+    };
+
+    // does drive `drive` hold an S-OS disk?  (FAT and directory where S-OS keeps them, and they look right)  -> files, or 0
+    P.sosDiskFiles = function (drive) {
+      const fat = this.sosReadRec(drive, 14); if (!fat || !fat[0] || !fat[1]) return 0;
+      for (let k = 0; k < 80; k++) { const v = fat[k]; if (v !== 0 && !(v >= 0x80 && v <= 0x8F) && v >= 80) return 0; }
+      let n = 0;
+      for (let r = 16; r < 32; r++) {
+        const d = this.sosReadRec(drive, r); if (!d) return 0;
+        for (let o = 0; o < 256; o += 32) {
+          const a = d[o]; if (a === 0xFF) return n;
+          if (a === 0 || (a === 0xFE && r === 16 && o === 0)) continue;
+          if ([1, 2, 4].indexOf(a & 0x3F) < 0 || (a & 0x80)) return 0;
+          for (let i = 1; i < 17; i++) if (d[o + i] < 0x20 || d[o + i] > 0x7E) return 0;
+          n++;
+        }
+      }
+      return n;
+    };
+
+    // ---- files: the tape (T / S) ----
     const fname = (m, a) => { let n = ''; for (let i = 0; i < 16; i++) { const ch = m[(a + i) & 0xffff]; if (ch === 13 || ch === 0) break; n += String.fromCharCode(ch); } return n.trimEnd(); };
     const isTape = d => d === 0x54 || d === 0x53 || d === 0x74 || d === 0x73;   // T: S:
+    //   #FILE (as the real MZ-2000 S-OS): "D:" in front sets the device.  A disk: the name in +1..+13 and the
+    //   extension (after '.') in +14..+16, spaces after each, +17 a space (a name longer than 13 runs on into the
+    //   extension's place, 16 in all).  The tape: the name as it is, then 0Dh to +17.
     P.sosFileName = function (attr, de) {
       const m = this.ram; let a = de, dev = m[0x1F5D];
       if (m[(a + 1) & 0xffff] === 0x3A) { dev = m[a] & 0xDF; a += 2; m[0x1F5D] = dev; }   // "T:NAME"
       m[IBF] = attr;
-      let i = 0; for (; i < 16; i++) { const ch = m[(a + i) & 0xffff]; if (ch === 13 || ch === 0 || ch === 0x2E && i > 12) break; m[IBF + 1 + i] = ch; }
-      for (; i < 16; i++) m[IBF + 1 + i] = 32;
-      m[IBF + 17] = 13;
+      const ch = i => m[(a + i) & 0xffff], end = c => c === 13 || c === 0;
+      if (isDisk(dev)) {
+        for (let i = 1; i <= 17; i++) m[IBF + i] = 32;
+        let i = 0, p = 1;
+        for (; !end(ch(i)) && ch(i) !== 0x2E && p <= 16; i++) m[IBF + p++] = ch(i);
+        while (!end(ch(i)) && ch(i) !== 0x2E) i++;
+        if (ch(i) === 0x2E && p <= 14) { i++; for (let q = 14; q <= 16 && !end(ch(i)); q++, i++) m[IBF + q] = ch(i); }
+      } else {
+        let i = 0; for (; i < 16 && !end(ch(i)); i++) m[IBF + 1 + i] = ch(i);
+        for (; i < 17; i++) m[IBF + 1 + i] = 13;
+      }
     };
     P.sosSetFile = function (f) {
       const m = this.ram;
@@ -312,6 +594,7 @@
       return null;
     };
     P.sosRopen = function () {
+      if (isDisk(this.ram[0x1F5D])) return this.sosDiskRopen();
       if (!isTape(this.ram[0x1F5D])) return this.sosErr(2, 200);
       const f = this.sosTapeNext(); if (!f) return this.sosErr(2, 200);
       const want = fname(this.ram, IBF + 1), ok = f.name.trimEnd() === want && f.attr === this.ram[IBF];
@@ -319,21 +602,24 @@
       return this.sosZ(ok, 2000);
     };
     P.sosFcb = function () {
+      if (isDisk(this.ram[0x1F5D])) return this.sosDiskFcb();
       if (!isTape(this.ram[0x1F5D])) return this.sosErr(2, 200);
       const f = this.sosTapeNext(); if (!f) return this.sosErr(8, 200);
       this.sosSetFile(f); return this.sosOk(2000);
     };
     P.sosRdd = function () {
       const m = this.ram, s = this.sos;
+      if (isDisk(m[0x1F5D])) return this.sosDiskRdd();
       if (!isTape(m[0x1F5D])) return this.sosErr(2, 200);
       const f = s.open >= 0 && this.tape ? this.tape.files[s.open] : null; if (!f) return this.sosErr(12, 200);
       const ad = m[0x1F70] | (m[0x1F71] << 8), n = Math.min(f.body.length, m[0x1F72] | (m[0x1F73] << 8) || f.body.length);
       for (let k = 0; k < n; k++) m[(ad + k) & 0xffff] = f.body[k];
       return this.sosOk(4000 + n * 20);
     };
-    P.sosWopen = function () { if (!isTape(this.ram[0x1F5D])) return this.sosErr(2, 200); this.sos.wo = 1; return this.sosOk(2000); };
+    P.sosWopen = function () { if (isDisk(this.ram[0x1F5D])) return this.sosDiskWopen(); if (!isTape(this.ram[0x1F5D])) return this.sosErr(2, 200); this.sos.wo = 1; return this.sosOk(2000); };
     P.sosWrd = function () {
-      const m = this.ram; if (!isTape(m[0x1F5D])) return this.sosErr(2, 200);
+      const m = this.ram; if (isDisk(m[0x1F5D])) return this.sosDiskWrd();
+      if (!isTape(m[0x1F5D])) return this.sosErr(2, 200);
       const ad = m[0x1F70] | (m[0x1F71] << 8), n = m[0x1F72] | (m[0x1F73] << 8), ex = m[0x1F6E] | (m[0x1F6F] << 8);
       this.sosTapeWrite(fname(m, IBF + 1), m[IBF] || 1, m.slice(ad, ad + n), ad, ex); this.sos.wo = 0;
       return this.sosOk(4000 + n * 20);

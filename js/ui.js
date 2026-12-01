@@ -604,6 +604,7 @@
     if (mz) mz.fdc.insert(i, media.drives[i].bytes, name);
     saveSession(); showDrives();
     if (!quiet && i === 0 && mz && running) { /* a new boot disk: the user presses IPL reset or power */ }
+    if (!quiet) sheathDiskNote(i, name);
   }
   function ejectDisk(i) { media.drives[i] = null; if (mz) mz.fdc.eject(i); saveSession(); showDrives(); }
   function insertTape(list, append) {
@@ -698,6 +699,23 @@
     if (st.wait) { const r = st.wait(); if (r === true) return next(); if (r === 'fail' || t - a.stepT > st.timeout * HZ) return autoEnd(st.why); }
   }
   $('autoStop').addEventListener('click', () => { autoEnd(); canvas.focus(); });
+  // an S-OS disk (its FAT and directory where S-OS keeps them; X1 S-OS disks, .2D too) that the IPL cannot boot
+  //   (2026-12-01): ask whether to open it in SHEATH.  Not while a program runs, nor in SHEATH (its monitor reads the
+  //   drives as A: - D:).  An S-OS boot disk (MZ-2000_S-OS_SWORD_J1300.d88) boots the real S-OS by itself: not asked.
+  async function sheathDiskNote(i, name) {
+    if (running && (mz.sos || !mz.iplMode)) return;
+    const t = new window.MZ({ model: set.model, seed: 1 }); t.fdc.insert(i, media.drives[i].bytes, name);
+    const n = t.sosDiskFiles(i), r0 = t.fdc.record(i, 0);
+    if (!n || (r0[0] === 1 && String.fromCharCode(...r0.subarray(1, 6)) === 'IPLPR')) return;
+    const dev = String.fromCharCode(65 + i);
+    const r = await ask('「' + name + '」は S-OS のディスクのようです(ファイル ' + n + ' 本)。SHEATH(S-OS 互換)で開きますか?\n\n' +
+      'SHEATH のモニタ(#)で、ドライブ ' + (i + 1) + ' を ' + dev + ': として使います。DIR で一覧、L 名前 で読み込み、J 番地 で始めます。\n\n' +
+      '「やめる」を押すと、ディスクを入れただけにします。', [{ label: 'SHEATH で開く', value: 1 }]);
+    if (!r.value) return;
+    if (!running && set.sound) audio.start();
+    showMsg(''); powerOn();
+    mz.sosStart(null); mz.ram[0x1F5D] = 65 + i; mz.sos.dirFirst = 1; draw();   // the monitor lists the disk first
+  }
   function sheathStart(name) {
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
