@@ -451,7 +451,7 @@
     }
     // the IPL's menu (no boot disk): F = a floppy (then "Drive No? (1-4)"), C = the cassette.  Shown over what is on
     //   the screen.  The keys are watched in run() (iplPoll).  The same on the MZ-80B and the MZ-2200 (their IPL ROMs);
-    //   the MZ-2000 is taken to be the MZ-2200's (its ROM showed "Make ready FD / Press F or C" too)
+    //   the MZ-2000's IPL ROM is the same 2 KB as the MZ-2200's (the user's two ROMs, byte for byte; 2026-12-01)
     iplShowMenu() {
       this.message(90, 'Press F or C'); this.message(171, this.is80b ? 'F:Floppy diskette' : 'F:Floppy disk    '); this.message(211, 'C:Cassette tape');
       this.iplMenu = 1;
