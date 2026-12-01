@@ -60,7 +60,7 @@
   // ---- the machine -> plain data ----
   function snapshot(mz) {
     const s = {};
-    s.mz = fields(mz, ['cpu', 'fdc', 'pit', 'tape', 'iplRom', 'vramWait', 'dirty', 'keys']);
+    s.mz = fields(mz, ['cpu', 'fdc', 'pit', 'tape', 'iplRom', 'vramWait', 'dirty', 'keys', 'romAutoTape', 'kanjiRom', 'dicRom', 'printerOn']);
     s.cpu = fields(mz.cpu, ['m', 'io']);
     s.pit = mz.pit.c.map(c => fields(c, []));
     const fdc = mz.fdc;

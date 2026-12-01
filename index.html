@@ -109,6 +109,7 @@
   #padPick label { display: block; margin-bottom: 10px; font-size: 13px; } #padPick input { width: 8em; padding: 6px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; }
   #padPick .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   .note { color: var(--dim); font-size: 12px; }
+  .lptOut { max-height: 180px; overflow: auto; background: #0d1014; border: 1px solid #2a2f37; border-radius: 4px; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; margin: 4px 0 8px; }
   .resetAll { margin-top: 10px; align-items: center; } .resetAll .note { flex: 1 1 240px; }
   #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
   #dlg[hidden] { display: none; }
@@ -214,6 +215,17 @@
     <div class="row rom" style="display:none"><span>S-OS 2000/2200</span><span class="name" id="sos2000Name">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos2000File" type="file" hidden multiple></label><button id="sos2000Del">消す</button></span></div>
     <div class="row rom" style="display:none"><span>S-OS 80B</span><span class="name" id="sos80bName">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos80bFile" type="file" hidden multiple></label><button id="sos80bDel">消す</button></span></div>
     <div class="row rom"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
+    <div class="row rom"><span>漢字</span><span class="name" id="kanjiName">なし</span><span class="acts"><label class="btn">読み込む<input id="kanjiFile" type="file" hidden></label><button id="kanjiDel">消す</button></span></div>
+    <div class="row rom"><span>漢字の辞書</span><span class="name" id="kdicName">なし</span><span class="acts"><label class="btn">読み込む<input id="kdicFile" type="file" hidden></label><button id="kdicDel">消す</button></span></div>
+    <p class="note">漢字・漢字の辞書は MZ-1R13(漢字 ROM ボード、MZ-2000 / MZ-2200)の中身です(漢字 128 KB、辞書 16 KB)。読み込むと、ボードを差した状態になります。</p>
+  </details>
+
+  <details class="card fold" id="foldExt">
+    <summary><h2>拡張機器</h2><span class="sumNote">プリンタ・拡張 SRAM</span></summary>
+    <div class="row"><span>プリンタ</span><span class="name"><label><input type="checkbox" id="lptOn"> つなぐ</label> <span id="lptCount" class="note"></span></span><span class="acts"><button id="lptSave">テキストで保存</button><button id="lptRaw">そのまま保存</button><button id="lptClear">消す</button></span></div>
+    <pre id="lptOut" class="lptOut" hidden></pre>
+    <div class="row"><span>SRAM</span><span class="name"><label><input type="checkbox" id="sramOn"> つなぐ</label> <span id="sramState" class="note"></span></span><span class="acts"><button id="sramBoot">ここから起動</button><label class="btn">読み込む<input id="sramFile" type="file" hidden></label><button id="sramSave">保存</button><button id="sramClear">消す</button></span></div>
+    <p class="note">プリンタ: BASIC の PRINT/P などで印字したものが、ここに出ます。つないでいないときは、本物と同じく何もつながっていない扱いです。拡張 SRAM: MZ-1R12(電池で中身を保つ 32 KB の RAM)。プログラムが書いた中身はこのブラウザに残ります。先頭のバイトが 00h なら「ここから起動」で起動します(本物の IPL で <b>/</b> を押したまま電源を入れるのと同じ)。</p>
   </details>
 
   <details class="card fold" id="foldSet">
@@ -222,6 +234,7 @@
       <label>PC のキーボード <select id="kb"><option value="jis">日本語配列(キーの位置で送る)</option><option value="us">英語配列(数字・記号は打った字のとおり)</option></select></label>
       <label><input type="checkbox" id="arrowNum"> 矢印キーをテンキー 8・2・4・6 として送る</label>
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
+      <label><input type="checkbox" id="romAutoTape" checked> IPL ROM のときも、ドライブ 1 が空でテープがあればテープから起動(C を押す代わり)</label>
       <label><input type="checkbox" id="dots"> ドットを正方形に(16:10)</label>
       <label><input type="checkbox" id="vwait" checked> V-RAM の待ちを入れる(本物の速さ)</label>
       <label><input type="checkbox" id="drives4"> ドライブを 4 台出す</label>
@@ -244,7 +257,8 @@
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
       <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
-      <li><b>画面が真っ黒のまま</b>のときは、まず<b>機種</b>(MZ-80B 用のソフトを MZ-2000 で動かすなど)と<b>モニタ</b>を確かめてください。カラー画面向けのソフトには、グリーンモニタに何も出さないものがあります(実機と同じ)。そのときは画面の上に知らせが出ます。ドライブ 1 にディスクがあるとそちらが先に起動し、IPL ROM を読み込んでいると「Press F or C」で止まります(C を押すとテープから起動)。電源を入れる前や IPL の画面で機械語のテープを開いたとき、そのままでは起動しない理由(機種の違い・ドライブ 1 のディスク・IPL ROM)があれば窓で知らせ、「テープから起動する」で機種を合わせて起動します(ディスクは入れたまま)。それでも動かないときは、設定の「初期に戻す…」を試してください。</li>
+      <li><b>拡張機器</b>: 「拡張機器」の欄で、プリンタ(印字したものをテキストで見る・保存)と拡張 SRAM(MZ-1R12)をつなげます。漢字 ROM(MZ-1R13)は ROM の欄で読み込みます。どれも、つないでいないときは本物の何もつないでいない MZ と同じです。</li>
+      <li><b>画面が真っ黒のまま</b>のときは、まず<b>機種</b>(MZ-80B 用のソフトを MZ-2000 で動かすなど)と<b>モニタ</b>を確かめてください。カラー画面向けのソフトには、グリーンモニタに何も出さないものがあります(実機と同じ)。そのときは画面の上に知らせが出ます。ドライブ 1 にディスクがあるとそちらが先に起動し、IPL ROM を読み込んでいてドライブ 1 が空なら、テープから起動します(設定で切ると、本物どおり「Press F or C」で止まり、C を押すとテープから起動)。電源を入れる前や IPL の画面で機械語のテープを開いたとき、そのままでは起動しない理由(機種の違い・ドライブ 1 のディスク・IPL ROM)があれば窓で知らせ、「テープから起動する」で機種を合わせて起動します(ディスクは入れたまま)。それでも動かないときは、設定の「初期に戻す…」を試してください。</li>
       <li><b>S-OS「SWORD」用のソフト</b>は、<b>SHEATH(S-OS 互換)</b>で動きます。S-OS 用のテープ(MZT)や、S-OS のソフトを集めたサイト「THE SENTINEL」の .obj を開くと「SHEATH で起動しますか?」と聞きます。<span class="realSos" hidden>ROM の欄の「S-OS」に S-OS SWORD の MZT(SWORD2000.mzt / SWORD80B.mzt)とモニタの元になる BASIC(MZ-1Z001 / SB-5520)の MZT を読み込んでおくか、ドライブ 1 に S-OS の起動ディスクを入れておくと、「本物の S-OS で起動」も選べ、読み込みの命令をプレイヤーが代わりに打ちます。</span>S-OS 本体は要りません(プレイヤーが S-OS の働きをまねます)。プログラムが終わると SHEATH のモニタ(#)になり、<code>J 8000</code>(その番地から始める)・<code>L 名前</code>(テープから読む)・<code>S 名前 始め 終わり</code>(テープに書く)・<code>?</code>(一覧)が使えます。ディスクの読み書きはまだです。</li>
       <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。IPL ROM は MZ-2000 / MZ-2200 用と MZ-80B 用を別々に持ち、選んでいる機種のものを使います(読み込むと中身を見て正しい方に入ります)。</li>
       <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
@@ -260,17 +274,17 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612010103"></script>
-<script src="js/fdc.js?v=202612010103"></script>
-<script src="js/pit8253.js?v=202612010103"></script>
-<script src="js/tape.js?v=202612010103"></script>
-<script src="js/mz.js?v=202612010103"></script>
-<script src="js/sheath.js?v=202612010103"></script>
-<script src="js/audio.js?v=202612010103"></script>
-<script src="js/font16.js?v=202612010103"></script>
-<script src="js/keymap.js?v=202612010103"></script>
-<script src="js/store.js?v=202612010103"></script>
-<script src="js/state.js?v=202612010103"></script>
-<script src="js/ui.js?v=202612010103"></script>
+<script src="js/z80.js?v=202612010321"></script>
+<script src="js/fdc.js?v=202612010321"></script>
+<script src="js/pit8253.js?v=202612010321"></script>
+<script src="js/tape.js?v=202612010321"></script>
+<script src="js/mz.js?v=202612010321"></script>
+<script src="js/sheath.js?v=202612010321"></script>
+<script src="js/audio.js?v=202612010321"></script>
+<script src="js/font16.js?v=202612010321"></script>
+<script src="js/keymap.js?v=202612010321"></script>
+<script src="js/store.js?v=202612010321"></script>
+<script src="js/state.js?v=202612010321"></script>
+<script src="js/ui.js?v=202612010321"></script>
 </body>
 </html>

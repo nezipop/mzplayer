@@ -11,13 +11,13 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, dots: false, vwait: true, drives4: false, padSize: 136, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, vwait: true, drives4: false, padSize: 136, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
 
   // ---- what is loaded ----
-  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null, sos: { mz2000: {}, mz80b: {} } };   // drive: { name, key, bytes }
+  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], sos: { mz2000: {}, mz80b: {} } };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
   window.mzAudio = audio;   // for looking inside from the console
@@ -28,7 +28,7 @@
 
   // ---- the machine ----
   function build(st, ipl) {
-    mz = new window.MZ({ model: set.model, planes: st ? st.meta.planes : undefined, ipl: st ? ipl : iplFor(set.model), vramWait: set.vwait, seed: (Date.now() & 0x7fffffff) | 1 });
+    mz = new window.MZ({ model: set.model, planes: st ? st.meta.planes : undefined, ipl: st ? ipl : iplFor(set.model), vramWait: set.vwait, romAutoTape: set.romAutoTape, seed: (Date.now() & 0x7fffffff) | 1 });
     if (st) window.MZState.apply(mz, st);
     else {
       media.drives.forEach((d, i) => { if (d) mz.fdc.insert(i, d.bytes, d.name); });
@@ -38,7 +38,14 @@
     mz.tape.onsave = () => { $('tapeSave').disabled = false; };
     mz.tape.onchange = () => showTape();
     mz.onspeaker = (t, v) => audio.write(t, v);
-    window.mz = mz;   // for looking inside from the console
+    // the expansion devices (2026-12-01): the kanji ROM board when its ROM is in, the printer and the MZ-1R12 when
+    //   their boxes are ticked.  A state brings its own MZ-1R12 contents (kept as the card's from then on)
+    mz.kanjiRom = media.kanji; mz.dicRom = media.kdic; mz.printerOn = set.printer;
+    if (!set.sram) mz.sram = null; else if (st && mz.sram) media.sram = mz.sram; else mz.sram = sramCard();
+    mz.onprint = b => lptAdd(b);
+    mz.onsram = () => sramWritten();
+    window.mz = mz;
+    // (window.mz: for looking inside from the console)
     audio.stop(); audio.level = 0; synced = false;
   }
   function powerOn(st, ipl) {
@@ -94,6 +101,7 @@
   const REAL_SOS = false;
   window.mzRealSos = REAL_SOS;   // for the tests
   let auto = null;  // the player typing for the user (autoStart / autoStep)
+  let forceSlash = 0;   // '/' held from power on until this T: the IPL then boots the MZ-1R12 (ここから起動)
   let forceC = 0;   // C held from power on until this T: the IPL (the ROM or the player's) then starts the tape (tapeNote)
   const soundNow = () => set.sound && audio.running && !tapeRushing();   // every speed (x N: same pitch, audio.js Stretcher)
   const tapeRushing = () => set.tapeFast && mz && mz.tape.playing && !mz.tape.recording && mz.tape.loaded();
@@ -122,11 +130,12 @@
       running = false; looping = false; showMsg('止まりました: ' + e.message); return;
     }
     if (forceC && mz.cpu.t >= forceC) { forceC = 0; syncKeys(); }
+    if (forceSlash && mz.cpu.t >= forceSlash) { forceSlash = 0; syncKeys(); }
     if (auto) autoStep();
     if (keyPending) syncKeys();   // English keyboard: a key waiting for its SHIFT (SHIFT_LEAD)
     if (mz.dirty) draw();
     checkGreen();
-    if (mz.tape.playing) showTapePos();
+    if (mz.tape.playing || mz.tape.winding) { showTapePos(); showTapeState(); }
     if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); }
     requestAnimationFrame(frame);
   }
@@ -173,6 +182,7 @@
       const k = KEYS.lookup(code, set.arrowNum); if (k) mz.keys[k[0]] |= 1 << k[1];
     }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+    if (forceSlash && t < forceSlash) mz.keys[4] |= 1;   // '/' (row 4 bit 0) held at power on: the MZ-1R12
     if (forceC && t < forceC) mz.keys[4] |= 8;   // C (row 4 bit 3) held at power on: the tape (tapeNote)
     if (auto && auto.key) { mz.keys[auto.key[0]] |= 1 << auto.key[1]; if (auto.key[2]) mz.keys[11] |= 4; }   // the player typing (autoStep)
     if (shiftWant === null && shiftHold) { if (t < shiftHold.until) { shiftWant = shiftHold.want; pending = true; } else shiftHold = null; }
@@ -500,6 +510,8 @@
     if (/\.cas$/.test(n)) return 'cas';
     if (Tape.isObj(bytes)) return 'obj';   // THE SENTINEL's S-OS files
     if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
+    if (bytes.length === 131072 && /\.rom$|kan|1r13/.test(n)) return 'kanji';   // MZ-1R13's kanji ROM
+    if (bytes.length === 16384 && /dic/.test(n)) return 'kdic';                 // and its dictionary
     if (bytes.length === 2048 && iplKind(bytes)) return 'ipl';
     if (bytes.length === 2048) return /font|cg|char/.test(n) ? 'font' : /ipl|boot/.test(n) ? 'ipl' : 'rom?';
     if (/\.(dat|bin|mem|ram)$/.test(n) && bytes.length <= 65536) return 'snap';
@@ -529,7 +541,7 @@
       else if (kind === 'sos') await setSos(f.name, bytes);
       else if (kind === 'obj') { const m = Tape.objToMZT(bytes, f.name); if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m }); else ask(f.name + ' は S-OS のファイル(.obj)の形になっていませんでした。', [{ label: 'OK', value: 1 }]); }
       else if (kind === 'tape') tapes.push({ name: f.name, bytes });
-      else if (kind === 'ipl' || kind === 'font') await setRom(kind, f.name, bytes);
+      else if (kind === 'ipl' || kind === 'font' || kind === 'kanji' || kind === 'kdic') await setRom(kind, f.name, bytes);
       else if (kind === 'rom?') {
         const r = await ask(f.name + '(2 KB)はどちらの ROM ですか?', [{ label: 'IPL ROM', value: 'ipl' }, { label: '文字 ROM', value: 'font' }]);
         if (r.value) await setRom(r.value, f.name, bytes);
@@ -666,7 +678,7 @@
     const why = [];
     if (other) why.push('このテープは ' + label[other] + ' 用のようです(いまの機種は ' + label[set.model] + ')。起動するときに ' + label[other] + ' に切り替えます。');
     if (media.drives[0]) why.push('ドライブ 1 にディスク(' + media.drives[0].name + ')があるので、そのままではディスクが起動します。ディスクは入れたままにします。');
-    if (iplFor(other || set.model)) why.push('IPL ROM を読み込んであるので、そのままでは「Press F or C」で止まります。');
+    if (iplFor(other || set.model) && !set.romAutoTape) why.push('IPL ROM を読み込んであるので、そのままでは「Press F or C」で止まります。');   // with romAutoTape the player holds C for the ROM
     if (!why.length) return;
     const r = await ask('「' + name + '」をテープに入れました。テープから起動しますか?\n\n' + why.map(w => '・' + w).join('\n') +
       '\n\n「やめる」を押すと、テープを入れただけにします。', [{ label: 'テープから起動する', value: 1 }]);
@@ -735,6 +747,7 @@
     media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });
     showRoms();
     if (kind === 'font') draw();
+    if (kind === 'kanji' || kind === 'kdic') { if (mz) { mz.kanjiRom = media.kanji; mz.dicRom = media.kdic; } return; }   // the board is in at once
     if (kind !== 'font' && running) showMsg('<div>IPL ROM を読み込みました。その機種で「電源を入れ直す」と使われます。</div>'), setTimeout(() => showMsg(''), 2500);
   }
   // save a file to the viewer's machine.  On a normal page: a download.  Inside a claude.ai artifact the page may only
@@ -806,9 +819,17 @@
   function showTape() {
     const t = mz && mz.tape;
     $('tapeName').innerHTML = media.tape.length ? media.tape.map(x => '<b>' + esc(x.name) + '</b>').join(' + ') : (t && t.inserted ? '空のテープ' : 'なし');
-    const st = $('tapeState'); const s = t ? (t.playing ? (t.recording ? 'rec' : 'play') : 'stop') : 'stop';
-    st.className = 'state ' + s; st.textContent = { stop: '止', play: '再生', rec: '録音' }[s];
+    showTapeState();
     showTapePos();
+  }
+  // 止 / 再生 / 録音, and 早送り / 巻戻し while the deck winds (FF, REW, APSS; 2026-12-01)
+  let tapeStateNow = '';
+  function showTapeState() {
+    const t = mz && mz.tape; if (t) t.update(mz.cpu.t);
+    const s = t ? (t.playing ? (t.recording ? 'rec' : 'play') : t.winding ? (t.windDir > 0 ? 'ff' : 'rew') : 'stop') : 'stop';
+    if (s === tapeStateNow) return;
+    tapeStateNow = s;
+    const st = $('tapeState'); st.className = 'state ' + (s === 'ff' || s === 'rew' ? 'stop' : s); st.textContent = { stop: '止', play: '再生', rec: '録音', ff: '早送り', rew: '巻戻し' }[s];
   }
   function showTapePos() {
     const t = mz && mz.tape; if (!t) return;
@@ -825,6 +846,8 @@
       el.textContent = s.sos && s.mon ? 'S-OS とモニタあり(本物の S-OS で起動)' : s.sos ? 'S-OS あり・モニタ(BASIC)待ち' : s.mon ? 'モニタあり・S-OS 待ち' : 'なし(SHEATH で起動)';
     }
     $('fontName').textContent = media.font ? '読み込み済み' : 'なし(プレイヤーの文字)';
+    $('kanjiName').textContent = media.kanji ? '読み込み済み(' + (media.kanji.length >> 10) + ' KB)' : 'なし';
+    $('kdicName').textContent = media.kdic ? '読み込み済み(' + (media.kdic.length >> 10) + ' KB)' + (media.kanji ? '' : '・漢字 ROM も要ります') : 'なし';
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function pick(f, accept) {
@@ -842,6 +865,8 @@
   $('monitor').addEventListener('change', e => { set.monitor = e.target.value; saveSet(); draw(); });
   $('arrowNum').addEventListener('change', e => { set.arrowNum = e.target.checked; saveSet(); syncKeys(); const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); });
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
+  $('romAutoTape').checked = set.romAutoTape;
+  $('romAutoTape').addEventListener('change', e => { set.romAutoTape = e.target.checked; saveSet(); if (mz) mz.romAutoTape = set.romAutoTape; });
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   // the size of the pad of the screen keyboard (the wheel, or the left / right buttons): 100-168 px, kept in this browser
@@ -918,6 +943,79 @@
     $('sos' + k + 'Del').addEventListener('click', () => { media.sos[fam] = {}; Store.del('rom:sos' + k); Store.del('rom:mon' + k); showRoms(); });
   }
   $('fontDel').addEventListener('click', () => { media.font = null; Store.del('rom:font'); showRoms(); draw(); });
+  for (const k of ['kanji', 'kdic']) {
+    $(k + 'File').addEventListener('change', e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      readFile(f).then(b => {
+        const want = k === 'kanji' ? 131072 : 16384;
+        if (b.length !== want) { ask(f.name + ' は ' + (b.length >> 10) + ' KB でした。' + (k === 'kanji' ? '漢字 ROM は 128 KB' : '辞書 ROM は 16 KB') + 'のはずです。', [{ label: 'OK', value: 1 }]); return; }
+        setRom(k, f.name, b);
+      });
+    });
+    $(k + 'Del').addEventListener('click', () => { media[k] = null; Store.del('rom:' + k); if (mz) { mz.kanjiRom = media.kanji; mz.dicRom = media.kdic; } showRoms(); });
+  }
+
+  // ---- the expansion devices (2026-12-01) ----
+  // the printer: what the programs print, kept while the page is open.  As text: ESC and the byte after it (the
+  //   printer's control codes) left out, CR / LF -> a new line, A1h-DFh as half-width kana (JIS X 0201), other
+  //   codes as '・'.  As it is: the bytes.
+  function lptText(bytes) {
+    let o = '', esc = false, lastCR = false;
+    for (const b of bytes) {
+      if (esc) { esc = false; continue; }
+      if (b === 0x1B) { esc = true; continue; }
+      if (b === 0x0A) { if (!lastCR) o += '\n'; lastCR = false; continue; }
+      lastCR = b === 0x0D; if (lastCR) { o += '\n'; continue; }
+      o += b >= 0x20 && b < 0x7F ? String.fromCharCode(b) : b >= 0xA1 && b <= 0xDF ? String.fromCharCode(0xFF61 + b - 0xA1) : b === 0x09 ? '\t' : '・';
+    }
+    return o;
+  }
+  let lptShowAt = 0;
+  function lptAdd(b) { media.lpt.push(b); if (!lptShowAt) lptShowAt = setTimeout(showLpt, 100); }
+  function showLpt() {
+    lptShowAt = 0;
+    const out = $('lptOut'), n = media.lpt.length;
+    out.hidden = !n; out.textContent = lptText(media.lpt); out.scrollTop = out.scrollHeight;
+    $('lptCount').textContent = n ? n + ' バイト' : '';
+    $('lptSave').disabled = $('lptRaw').disabled = $('lptClear').disabled = !n;
+  }
+  $('lptOn').checked = set.printer;
+  $('lptOn').addEventListener('change', e => { set.printer = e.target.checked; saveSet(); if (mz) mz.printerOn = set.printer; });
+  $('lptSave').addEventListener('click', () => download('printer.txt', new TextEncoder().encode(lptText(media.lpt))));
+  $('lptRaw').addEventListener('click', () => download('printer.bin', new Uint8Array(media.lpt)));
+  $('lptClear').addEventListener('click', () => { media.lpt = []; showLpt(); });
+  // the MZ-1R12: 32 KB kept in this browser ('ext:sram'), saved a moment after the programs write to it
+  function sramCard() { if (!media.sram) media.sram = new Uint8Array(32768).fill(0xff); return media.sram; }
+  let sramSaveAt = 0;
+  function sramWritten() { if (!sramSaveAt) sramSaveAt = setTimeout(() => { sramSaveAt = 0; if (media.sram) Store.put('ext:sram', media.sram.slice()); showSram(); }, 1000); }
+  function showSram() {
+    const c = media.sram, used = c && c.some(x => x !== 0xff);
+    $('sramState').textContent = !used ? '空' : c[0] === 0 ? '中身あり(先頭 00h: 起動できます)' : '中身あり';
+    $('sramSave').disabled = $('sramClear').disabled = !used; $('sramBoot').disabled = !(c && c[0] === 0);
+  }
+  $('sramOn').checked = set.sram;
+  $('sramOn').addEventListener('change', e => { set.sram = e.target.checked; saveSet(); if (mz) mz.sram = set.sram ? sramCard() : null; });
+  $('sramFile').addEventListener('change', e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    readFile(f).then(async b => {
+      if (b.length > 32768) { ask(f.name + ' は ' + b.length + ' バイトで、32 KB(32768 バイト)より大きいので入りません。', [{ label: 'OK', value: 1 }]); return; }
+      const c = sramCard(); c.fill(0xff); c.set(b); await Store.put('ext:sram', c.slice());
+      if (!set.sram) { set.sram = true; $('sramOn').checked = true; saveSet(); }
+      if (mz) mz.sram = c;
+      showSram();
+    });
+  });
+  $('sramBoot').addEventListener('click', () => {
+    if (!set.sram) { set.sram = true; $('sramOn').checked = true; saveSet(); }
+    forceSlash = 2 * window.MZ.CPU_HZ;   // the T of the new machine, which starts at 0
+    if (!running && set.sound) audio.start();
+    showMsg(''); powerOn();
+  });
+  $('sramSave').addEventListener('click', () => { if (media.sram) download('MZ-1R12.bin', media.sram.slice()); });
+  $('sramClear').addEventListener('click', async () => {
+    const r = await ask('拡張 SRAM の中身を消しますか?(元に戻せません)', [{ label: '消す', value: 1 }]); if (!r.value) return;
+    sramCard().fill(0xff); await Store.del('ext:sram'); showSram();
+  });
   // the demo disks (the author's own games, in demo/)
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', async () => {
     try {
@@ -1115,12 +1213,16 @@
       media.ipl = null; await Store.del('rom:ipl');
     }
     if (fnt) media.font = new Uint8Array(fnt.bytes);
+    const kan = await Store.get('rom:kanji'), kdic = await Store.get('rom:kdic'), sr = await Store.get('ext:sram');
+    if (kan) media.kanji = new Uint8Array(kan.bytes);
+    if (kdic) media.kdic = new Uint8Array(kdic.bytes);
+    if (sr) media.sram = new Uint8Array(sr);
     const s = await Store.get('session');
     if (s) {
       for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
     }
-    showRoms(); showDrives(); showTape(); showStates(); fit();
+    showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit();
     start();
   })();
 })();
