@@ -6,6 +6,8 @@
 //     body:   11000 short, 20 long, 20 short, 1 long, [body, checksum, 1 long], 256 short, [the same again]
 //     1 byte = 1 long (start) + 8 bits from the top.  checksum = the number of 1 bits.
 //   8255 port A (E0h): bit 3 STOP, bit 2 PLAY, bit 1 FF, bit 0 REW (pulses; the deck acts on the rising edge).  port C (E2h): bit 7 WDATA, bit 6 REC (low).
+//   MZ-2000 / MZ-2200 also (levels, low = on; the owner's manual): bit 7 APSS (FF / REW stop at the next / previous
+//   program), bit 6 auto play when a rewind (or an APSS search) ends, bit 5 auto rewind when playing reaches the end.
 //   8255 port B (E1h): bit 6 RDATA, bit 5 = 0 a tape is in, bit 4 = 0 it can be written, bit 3 = 0 at the end.
 (function (g) {
   'use strict';
@@ -74,7 +76,8 @@
     }
   }
 
-  const REW_SPEED = 8;     // rewinding is this many times faster than playing
+  const REW_SPEED = 8;     // rewinding (and fast forward) is this many times faster than playing
+  const APSS_LEAD = 2000000;   // APSS stops this much (0.5 s of tape) before a program, in the gap (not in its leader)
   class Tape {
     constructor() {
       this.files = [];
@@ -86,6 +89,8 @@
       this.recording = false; this.recEdges = []; this.recLevel = 0;
       this.onchange = null;  // (state) for the screen of the player
       this.inserted = false; // a cassette is in the deck (it may be blank)
+      this.lines = 0xff;     // port A as last written (APSS / auto play / auto rewind levels; MZ-2000 / MZ-2200)
+      this.is80b = false;    // the MZ-80B: none of those, and FF is not acted on
       this.saved = [];       // files the programs wrote (MZT bytes), newest last
       this.onsave = null;
     }
@@ -103,21 +108,66 @@
     blank() { this.files = []; this.src = []; this.track = null; this.inserted = true; this.rewind(); }
     eject() { this.files = []; this.src = []; this.track = null; this.inserted = false; this.rewind(); this.playing = false; }
     rewind() { this.pos = 0; this.idx = 0; this.idxStart = 0; this.winding = false; }
-    // the end of rewinding: the head is back by the time it wound (REW_SPEED times the play speed)
+    // ---- winding: REW (windDir -1) and FF (+1), REW_SPEED times the play speed, from pos (kept while winding) to windTo,
+    //   where the deck stops by itself (the start, the end, or an APSS place); windPlay = play from there (auto play).
+    //   Worked out when the tape is next looked at (update), at the time it really ended.
+    //   (A state from before 2026-12-01 has only winding / windSince: a rewind to the start.)
+    windTarget() { return this.windTo !== undefined ? this.windTo : 0; }
+    windEndT() { return this.windSince + Math.abs(this.windTarget() - this.pos) / REW_SPEED; }
+    windPos(t) {
+      const d = this.windDir || -1, to = this.windTarget(), p = this.pos + d * (t - this.windSince) * REW_SPEED;
+      return d < 0 ? Math.max(to, p) : Math.min(to, p);
+    }
+    wind(dir, t, apss, play) {
+      this.stop(t);
+      const tr = this.track, total = tr ? tr.total : 0;
+      let to = dir < 0 ? 0 : total;
+      if (apss && tr) {   // the program starts, APSS_LEAD into the gap before each
+        const at = tr.fileAt.map(x => Math.max(0, x - APSS_LEAD));
+        if (dir > 0) { const n = at.find(x => x > this.pos + 4000); to = n !== undefined ? n : total; }
+        else { const b = at.filter(x => x < this.pos - 4000); to = b.length ? b[b.length - 1] : 0; }
+      }
+      this.winding = true; this.windSince = t; this.windDir = dir; this.windTo = to; this.windPlay = !!play;
+      this.changed();
+    }
+    // the end of winding (STOP / PLAY / REW / FF pressed): the head is where it got to
     endWind(t) {
       if (!this.winding) return;
       this.winding = false;
-      this.pos = Math.max(0, this.pos - (t - this.windSince) * REW_SPEED);
+      this.pos = this.windPos(t);
       this.idx = 0; this.idxStart = 0;
     }
+    // what happened by itself by time t: a wind that reached its place (then auto play), playing that reached the end
+    //   with auto rewind on (then the rewind)
+    update(t) {
+      for (let n = 0; n < 4; n++) {
+        if (this.winding) {
+          const te = this.windEndT();
+          if (t < te) return;
+          this.winding = false; this.pos = this.windTarget(); this.idx = 0; this.idxStart = 0;
+          if (this.windPlay && this.track && this.pos < this.track.total) { this.playing = true; this.since = te; }
+          this.changed();
+          continue;
+        }
+        if (this.playing && !this.recording && this.track && !this.is80b && !(this.lines & 0x20)) {   // AREW (low)
+          const te = this.since + (this.track.total - this.pos);
+          if (t < te) return;
+          this.playing = false; this.pos = this.track.total;
+          this.wind(-1, te, false, !(this.lines & 0x40));
+          continue;
+        }
+        return;
+      }
+    }
     // the tape time now
-    now(t) { return this.playing ? this.pos + (t - this.since) : this.pos; }
+    now(t) { this.update(t); return this.playing ? this.pos + (t - this.since) : this.winding ? this.windPos(t) : this.pos; }
     seek(tt) {
       const tr = this.track; if (!tr) return;
       if (tt < this.idxStart) { this.idx = 0; this.idxStart = 0; }
       while (this.idx < tr.k.length && this.idxStart + tr.len[this.idx] <= tt) { this.idxStart += tr.len[this.idx]; this.idx++; }
     }
     level(t) {
+      this.update(t);
       if (!this.playing || !this.track || this.recording) return 0;
       const tt = this.now(t);
       this.seek(tt);
@@ -148,8 +198,10 @@
     // port A changed.  The deck acts when a control line goes from 0 to 1: the MZ-2000 makes low pulses (FFh -> FBh -> FFh),
     //   the MZ-80B high pulses from its resting value 12h (12h -> 1Ah).  FF (bit 1) is not acted on (it rests at 1 on the MZ-80B).
     controls(old, v, t) {
-      const rose = ~old & v;
-      if (rose & 0x0D) this.endWind(t);
+      this.update(t);
+      this.lines = v;
+      const rose = ~old & v, ffOn = !this.is80b;
+      if (rose & (ffOn ? 0x0F : 0x0D)) this.endWind(t);
       if (rose & 0x08) {
         // STOP wins: when the lines come back together (the 8255 mode word set port A to 0, then a program writes FFh),
         //   every button "rises" at once; the deck must not start (XEVIOUS did that at start-up and ran with the tape
@@ -158,7 +210,10 @@
       }
       // REW winds back until STOP or PLAY (BASIC SB-5520 rewinds a little after LOAD, so the next LOAD starts in the gap
       //   before the next file); with no STOP it goes to the start (the IPL ROM after loading)
-      if (rose & 0x01) { this.stop(t); this.winding = true; this.windSince = t; this.changed(); }
+      //   MZ-2000 / MZ-2200: FF winds forward the same way; with APSS (bit 7 low) both stop at the next / previous
+      //   program, and with auto play (bit 6 low) the deck plays from where it stopped
+      if (rose & 0x01) this.wind(-1, t, ffOn && !(v & 0x80), ffOn && !(v & 0x40));
+      else if (ffOn && (rose & 0x02)) this.wind(1, t, !(v & 0x80), !(v & 0x40));
       if (rose & 0x04) {
         if (this.recArmed && !this.recording) { this.recording = true; this.recEdges = []; this.recStart = t; }
         this.play(t);
@@ -255,7 +310,7 @@
       //   that goes on reading the tape (its own loader, F2 GRAND PRIX) presses STOP / PLAY at once and goes on from
       //   there; otherwise PLAY later finds the tape wound back to the start (endWind).
       this.playing = false; this.pos = tr.fileEnd[i]; this.idx = 0; this.idxStart = 0;
-      this.winding = true; this.windSince = mz.cpu.t; this.changed();
+      this.winding = true; this.windSince = mz.cpu.t; this.windDir = -1; this.windTo = 0; this.windPlay = false; this.changed();
       mz.bootName = f.name;
       // The real IPL always reads to 8000h (IPL map) and starts at 0000h; it ignores the load / start addresses.
       // Some MZT files are not made for that: their header says another place (DOOR DOOR: 7000h, start B000h), or the body

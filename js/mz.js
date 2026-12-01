@@ -41,6 +41,25 @@
       this.is80b = this.model === 'mz80b';
       this.planes = opt.planes !== undefined ? opt.planes : (this.is80b ? 2 : 3);
       this.iplRom = opt.ipl ? new Uint8Array(opt.ipl) : null;
+      // with an IPL ROM, a tape and no disk in drive 1: C is held for the ROM until the tape has started (2026-12-01, a
+      //   setting, on by default).  The player's own IPL starts such a tape at once; a real IPL ROM waits for C (it looks
+      //   for C only in its first 0.5 s and again once its menu is up, about 2.4 s after power on)
+      this.romAutoTape = opt.romAutoTape !== undefined ? !!opt.romAutoTape : true;
+      this.autoTapeDone = false; this.autoPlaySince = -1;
+      // ---- expansion devices (2026-12-01).  None by default: their ports read FFh, as on a bare machine ----
+      //   Printer (FEh / FFh; BASIC MZ-1Z001 / SB-5520 PRINT/P): FFh = data, FEh bit 7 = strobe; FEh read: bit 0 BUSY,
+      //   bits 2-3 errors (0 = none), bit 1 = 1 (BASIC checks it after ESC 3).  Busy while the strobe is high.
+      this.printerOn = !!opt.printer; this.lptData = 0; this.lptStrobe = 0;
+      this.onprint = null;                     // (byte) a byte the program printed
+      //   MZ-1R12 CMOS RAM, 32 KB (F8h-FAh): F8h write = counter high, read = counter to 0; F9h write = counter low,
+      //   read = data and +1; FAh write = data and +1.  The IPL ROMs boot from it with '/' held (first byte 00h, 32 KB
+      //   read from 8000h -> 0000h, then NST)
+      this.sram = opt.sram || null; this.sramAddr = 0;
+      this.onsram = null;                      // () the program wrote to it
+      //   MZ-1R13 kanji ROM board (B8h-BBh; MZ-2000 / MZ-2200): B8h / B9h write = address low / high, BAh bit 0 = kanji (1)
+      //   or dictionary (0), BBh write = address + 1.  Read at (address << 1) | (port & 1): B8h, B9h (+1 after), BAh and
+      //   BBh bit-reversed (BBh +1 after).  Kanji ROM 128 KB, dictionary 16 KB (as Common Source Project's mz1r13.cpp)
+      this.kanjiRom = opt.kanji || null; this.dicRom = opt.kanjiDic || null; this.kanjiAddr = 0; this.kanjiSel = 1;
       this.ram = new Uint8Array(65536);
       // G-RAM: MZ-2000/2200 3 x 16 KB (blue, red, green; 640 x 200, 80 bytes a line);
       //        MZ-80B 2 x 8 KB (320 x 200, 40 bytes a line)
@@ -67,7 +86,7 @@
       const o = (k, d) => opt[k] !== undefined ? opt[k] : d; this.freeFrom = o('freeFrom', FREE_FROM); this.freeLen = o('freeLen', FREE_LEN); this.waitRel = o('waitRel', WAIT_REL);   // screen timing
       this.iplResetAt = -1;                    // the time a BST (PC3 = 0) turns into an IPL reset
       const Tape = g.Tape || require('./tape.js').Tape;
-      this.tape = new Tape();
+      this.tape = new Tape(); this.tape.is80b = this.is80b;
 
       const ram = this.ram, gram = this.gram, txt = this.txt, is80b = this.is80b;
       const rom = this.iplRom;
@@ -232,7 +251,11 @@
     // ---- I/O ----
     inp(p) {
       if (p >= 0xD8 && p <= 0xDF) return p <= 0xDD ? this.fdc.inp(p) : 0xff;
+      if (p >= 0xB8 && p <= 0xBB) return this.kanjiIn(p);
       switch (p) {
+        case 0xF8: if (this.sram) this.sramAddr = 0; return 0xff;
+        case 0xF9: if (!this.sram) return 0xff; { const v = this.sram[this.sramAddr & 0x7fff]; this.sramAddr = (this.sramAddr + 1) & 0xffff; return v; }
+        case 0xFE: return this.printerOn ? 0x02 | (this.lptStrobe ? 1 : 0) : 0xff;
         case 0xE0: return this.pa;
         case 0xE1: return this.portB();
         case 0xE2: return this.pc;
@@ -252,17 +275,39 @@
       return v;                                         // bits 2, 1 read 0 (E1HTEST on a real MZ-2000: OR/AND F9h/B8h)
     }
     keyData() {
-      const e8 = this.e8;
+      const e8 = this.e8, autoC = this.autoTapeKey() ? 0x08 : 0;   // C (row 4 bit 3) for the IPL ROM (romAutoTape)
       if (!(e8 & 0x10) || (e8 & 0x0f) === 0x0f) {        // all rows together
-        let k = 0; for (let r = 0; r < 12; r++) k |= this.keys[r];
+        let k = autoC; for (let r = 0; r < 12; r++) k |= this.keys[r];
         return ~k & 0xff;
       }
       const r = e8 & 0x0f;
-      return r < 12 ? ~this.keys[r] & 0xff : 0xff;
+      return r < 12 ? ~(this.keys[r] | (r === 4 ? autoC : 0)) & 0xff : 0xff;
+    }
+    autoTapeKey() {
+      if (!this.iplMode || !this.iplRom || !this.romAutoTape || this.autoTapeDone || !this.tape) return false;
+      return this.tape.loaded() && !this.fdc.hasDisk(0);
+    }
+    kanjiIn(p) {
+      if (this.is80b || !this.kanjiRom) return 0xff;
+      const rom = this.kanjiSel ? this.kanjiRom : this.dicRom;
+      const off = ((this.kanjiAddr << 1) | (p & 1)) & (this.kanjiSel ? 0x1ffff : 0x3fff);
+      let v = rom && off < rom.length ? rom[off] : 0xff;
+      if (p & 1) this.kanjiAddr = (this.kanjiAddr + 1) & 0xffff;
+      if (p & 2) { let r = 0; for (let b = 0; b < 8; b++) if (v & (1 << b)) r |= 0x80 >> b; v = r; }
+      return v;
     }
     outp(p, v) {
       if (p >= 0xD8 && p <= 0xDD) { this.fdc.out(p, v); return; }
       switch (p) {
+        case 0xB8: this.kanjiAddr = (this.kanjiAddr & 0xff00) | v; return;
+        case 0xB9: this.kanjiAddr = (this.kanjiAddr & 0x00ff) | (v << 8); return;
+        case 0xBA: this.kanjiSel = v & 1; return;
+        case 0xBB: this.kanjiAddr = (this.kanjiAddr + 1) & 0xffff; return;
+        case 0xF8: this.sramAddr = (this.sramAddr & 0x00ff) | (v << 8); return;
+        case 0xF9: this.sramAddr = (this.sramAddr & 0xff00) | v; return;
+        case 0xFA: if (this.sram) { this.sram[this.sramAddr & 0x7fff] = v; this.sramAddr = (this.sramAddr + 1) & 0xffff; if (this.onsram) this.onsram(); } return;
+        case 0xFE: { const st = v & 0x80 ? 1 : 0; if (st && !this.lptStrobe && this.printerOn && this.onprint) this.onprint(this.lptData); this.lptStrobe = st; return; }
+        case 0xFF: this.lptData = v; return;
         case 0xE0: this.setPA(v); return;
         case 0xE2: this.setPC(v); return;
         case 0xE3:
@@ -329,6 +374,7 @@
     }
     iplReset() {
       this.iplMode = true; this.iplResetAt = -1; this.sos = null;   // SHEATH off
+      this.autoTapeDone = false; this.autoPlaySince = -1;
       this.cpu.reset();
       this.dirty = true;
       if (this.onreset) this.onreset('ipl');
@@ -355,6 +401,14 @@
         for (let p = 0; p < 3; p++) this.gram[p].fill(0, 0, 16000);
       }
       out(0xE8, 0x13);
+      // '/' held and an MZ-1R12 whose first byte is 00h: its 32 KB to 0000h, NST (as the IPL ROMs do: MZ-2000's 0617h-0646h
+      //   set the counter to 8000h (= 0000h on the 32 KB card), check the first byte, read 32 KB, F8h <- 0)
+      if ((this.keys[4] & 0x01) && this.sram && this.sram[0] === 0x00) {
+        this.ram.set(this.sram.subarray(0, 0x8000), 0);
+        this.sramAddr = 0x0000;
+        this.bootName = 'MZ-1R12'; this.bootInfo = { size: 0x8000, load: 0, exe: 0, from: 'sram' };
+        out(0xE3, 0x03); return true;
+      }
       const wantTape = (this.keys[4] & 0x08) && this.tape && this.tape.loaded();   // C held: the cassette
       const r0 = !wantTape && this.fdc.hasDisk(drive) ? this.fdc.record(drive, 0) : null;
       if (r0 && r0[0] === 1 && String.fromCharCode.apply(null, r0.subarray(1, 6)) === 'IPLPR') {
@@ -473,6 +527,12 @@
     run(dt) {
       if (this.iplPending) this.iplBoot();
       if (this.iplMenu && this.iplMode && !this.iplRom) this.iplPoll();
+      // romAutoTape: once the tape has run for 0.1 s in IPL mode, let C go (a failed load then ends at the ROM's menu, not
+      //   in a loop).  Not at the first sign of play: the page's new machine can show it for a moment at power on
+      if (this.iplMode && this.tape && this.tape.playing) {
+        if (this.autoPlaySince < 0) this.autoPlaySince = this.cpu.t;
+        else if (this.cpu.t - this.autoPlaySince >= CPU_HZ / 10) this.autoTapeDone = true;
+      } else this.autoPlaySince = -1;
       // the IPL ROM is reading a tape whose file is not made for the IPL (another load address, or longer than it can read:
       // it would write over its own work at FFE0h, or over a monitor already in memory): once the header is in, the file
       // is put where its header says and started, as the player's own IPL does
