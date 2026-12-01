@@ -176,7 +176,7 @@
   //   Changing SHIFT and the key at one moment could land between BASIC's read of the SHIFT row and its read of the
   //   key's row ('_' for '0' right after '"', ':' as '*'; test/kb_race.js).  Characters needing another SHIFT wait for
   //   the older ones to finish (the oldest key held decides SHIFT).  The times are the MZ's own (cpu.t), so x N keeps it.
-  const keysDown = new Map(), osk = new Set();
+  const keysDown = new Map(), osk = new Set(), oskTap = new Map();
   //   TAP_CODES (カタカナひらがな, a Mac's かな: their keyup may never come) are let go at once and shown for TAP_HOLD.
   const SHIFT_LEAD = 0.02 * window.MZ.CPU_HZ, MIN_HOLD = 0.03 * window.MZ.CPU_HZ, KEY_GAP = 0.02 * window.MZ.CPU_HZ;
   const TAP_HOLD = 0.1 * window.MZ.CPU_HZ;
@@ -205,6 +205,7 @@
       mz.keys[e.k[0]] |= 1 << e.k[1]; if (e.seen === null) e.seen = t;
     }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+    for (const [rb, until] of oskTap) { if (t >= until) oskTap.delete(rb); else { mz.keys[rb >> 3] |= 1 << (rb & 7); pending = true; } }   // カナ / GRPH taps on the screen
     if (forceSlash && t < forceSlash) mz.keys[4] |= 1;   // '/' (row 4 bit 0) held at power on: the MZ-1R12
     if (forceC && t < forceC) mz.keys[4] |= 8;   // C (row 4 bit 3) held at power on: the tape (tapeNote)
     if (auto && auto.key) { mz.keys[auto.key[0]] |= 1 << auto.key[1]; if (auto.key[2]) mz.keys[11] |= 4; }   // the player typing (autoStep)
@@ -268,23 +269,33 @@
 
   // ---- the screen keyboard (phones) ----
   //   "ゲーム": a direction pad (arrows, or the ten-key 8 2 4 6 when that setting is on; slide the finger to change
-  //   direction, diagonals press two keys) and big buttons.  "キー全部": the MZ keys, SHIFT / カナ / GRPH stay down
-  //   until the next key is let go.
+  //   direction, diagonals press two keys) and big buttons.  "文字" / "機能" (2026-12-01, the author's choice; before,
+  //   one "キー全部" face of up to 13 keys a row): the letters, digits and symbols, and the F keys, TAB, SFT LOCK, CLR,
+  //   BREAK, arrows and the ten-key.  SHIFT stays down until the next key is let go.  カナ and GRPH are taps (TAP_HOLD,
+  //   as the PC's カタカナひらがな): the MZ software keeps their on / off itself, so a button lit "on" was a lie.
+  //   Each letter key shows its kana small (OSK_KANA, what MZ-1Z001 makes in カナ: the letters only, no ROM inside).
   const nameToRB = {};
   KEYS.NAMES.forEach((r, row) => r.forEach((n, bit) => { if (n && !(n in nameToRB)) nameToRB[n] = row * 8 + bit; }));
-  const STICKY = { SHIFT: 1, 'カナ': 1, GRPH: 1 };
+  const STICKY = { SHIFT: 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
+  const OSK_KANA = { '1': 'ヌ', '2': 'フ', '3': 'ア', '4': 'ウ', '5': 'エ', '6': 'オ', '7': 'ヤ', '8': 'ユ', '9': 'ヨ', '0': 'ワ',
+    Q: 'タ', W: 'テ', E: 'イ', R: 'ス', T: 'カ', Y: 'ン', U: 'ナ', I: 'ニ', O: 'ラ', P: 'セ',
+    A: 'チ', S: 'ト', D: 'シ', F: 'ハ', G: 'キ', H: 'ク', J: 'マ', K: 'ノ', L: 'リ', ';': 'レ',
+    Z: 'ツ', X: 'サ', C: 'ソ', V: 'ヒ', B: 'コ', N: 'ミ', M: 'モ', ',': 'ネ', '.': 'ル', '/': 'メ',
+    '-': 'ホ', '^': 'ヘ', '\\': 'ヲ', '@': '゛', '[': '゜', ':': 'ケ', ']': 'ム', '?': 'ロ' };
   const sticky = new Set();
   const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
   function keyEl(n, label, grow) {
     const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
     if (grow) b.style.flexGrow = grow;
+    if (kanaLabels && OSK_KANA[n]) { const s = document.createElement('small'); s.className = 'kn'; s.textContent = OSK_KANA[n]; b.appendChild(s); b.classList.add('two'); }
     b.addEventListener('pointerdown', e => {
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
       if (STICKY[n]) { const on = !sticky.has(n); if (on) sticky.add(n); else sticky.delete(n); b.classList.toggle('on', on); press(n, on); return; }
+      if (TAPKEY[n]) { if (paused || !mz) return; oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD); syncKeys(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150); return; }
       b.classList.add('on'); press(n, true);
     });
     const up = e => {
-      if (STICKY[n] || !b.classList.contains('on')) return;
+      if (STICKY[n] || TAPKEY[n] || !b.classList.contains('on')) return;
       e.preventDefault(); b.classList.remove('on'); press(n, false);
       if (sticky.size) setTimeout(() => { for (const s of sticky) press(s, false); sticky.clear(); $('osk').querySelectorAll('.k.on').forEach(k => { if (STICKY[k.dataset.n]) k.classList.remove('on'); }); }, 80);
     };
@@ -360,13 +371,14 @@
     document.body.appendChild(box);
   }
 
+  let kanaLabels = false;   // keyEl adds the small kana while this is on
   function line(keys) { const d = document.createElement('div'); d.className = 'line'; for (const k of keys) d.appendChild(Array.isArray(k) ? keyEl(k[0], k[1], k[2]) : keyEl(k)); return d; }
   function buildOsk() {
     const box = $('osk'); box.innerHTML = '';
     const tabs = document.createElement('div'); tabs.className = 'tabs';
     const panes = {};
     const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
-    const t1 = tabBtn('pad', 'ゲーム'); tabBtn('keys', 'キー全部');
+    const t1 = tabBtn('pad', 'ゲーム'); tabBtn('keys', '文字'); tabBtn('fn', '機能');
     const prof = padProfile();
     // the explanation is shown only while editing (2026-11-29); a small tag says whose keys these are
     const editWrap = document.createElement('div'); editWrap.className = 'editWrap';
@@ -492,20 +504,33 @@
     pk.addEventListener('contextmenu', e => e.preventDefault());
     zl.appendChild(pk); side.appendChild(zl);
     pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
-    // all the keys
+    // the letters, digits and symbols (up to 10 keys a row), with their kana small
     const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
-    kp.appendChild(line(['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10']));
-    kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '^', '\\']));
-    kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '@', '[']));
-    kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', ':', ']']));
-    kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', '?']));
+    kanaLabels = true;
+    kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']));
+    kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
+    kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';']));
+    kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']));
+    kp.appendChild(line(['-', '^', '\\', '@', '[', ':', ']', '?']));
+    kanaLabels = false;
     kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5], 'DEL']));
-    kp.appendChild(line(['↑', '↓', '←', '→', 'CLR', ['BREAK', 'BREAK', 1.5]]));
-    const tk = line([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => ['テ' + d, String(d)]));
-    tk.querySelectorAll('.k').forEach(k => { k.style.background = '#1d2a33'; });
-    const tl = document.createElement('span'); tl.textContent = 'テンキー'; tl.style.cssText = 'align-self:center;font-size:11px;color:var(--dim);padding:0 4px;white-space:nowrap';
-    tk.insertBefore(tl, tk.firstChild); kp.appendChild(tk);
     box.appendChild(kp);
+    // the F keys, TAB, SFT LOCK, CLR, BREAK, the arrows and the ten-key
+    const fp = document.createElement('div'); fp.className = 'pane'; panes.fn = fp;
+    fp.appendChild(line(['F1', 'F2', 'F3', 'F4', 'F5']));
+    fp.appendChild(line(['F6', 'F7', 'F8', 'F9', 'F10']));
+    fp.appendChild(line(['TAB', ['SFT LOCK', 'SFT LOCK', 1.5], 'CLR', ['BREAK', 'BREAK', 1.5]]));
+    fp.appendChild(line(['↑', '↓', '←', '→']));
+    const tkl = document.createElement('div'); tkl.className = 'tenkey';
+    const tl = document.createElement('span'); tl.className = 'tl'; tl.textContent = 'テンキー'; tkl.appendChild(tl);
+    const tg = document.createElement('div'); tg.className = 'tgrid';
+    for (const r of [['7', '8', '9', '-'], ['4', '5', '6', '+'], ['1', '2', '3', '00'], ['0', '.']]) {
+      const ln = line(r.map(d => ['テ' + d, d])); ln.querySelectorAll('.k').forEach(k => { k.style.background = '#1d2a33'; });
+      if (r.length < 4) for (let i = r.length; i < 4; i++) { const sp = document.createElement('span'); sp.className = 'k gap'; ln.appendChild(sp); }
+      tg.appendChild(ln);
+    }
+    tkl.appendChild(tg); fp.appendChild(tkl);
+    box.appendChild(fp);
     if (padEdit) box.insertBefore(editWrap, tabs.nextSibling);
     t1.click();
     showPause();
