@@ -10,11 +10,15 @@
     S_SEEKERR = 0x10, S_HEAD = 0x20, S_DEL = 0x20, S_WP = 0x40, S_NOTRDY = 0x80;
 
   const isDSK = d => d.length > 0x100 && (String.fromCharCode.apply(null, d.subarray(0, 8)) === 'EXTENDED' || String.fromCharCode.apply(null, d.subarray(0, 8)) === 'MV - CPC');
+  // a plain 2D image (.2D, X1 disks; S-OS disks are often kept so): 40 cylinders x 2 sides x 16 sectors x 256 bytes,
+  //   cylinder by cylinder, side 0 then 1, no header.  Not a D88 (whose size is in its header)
+  const isRaw2D = d => d.length === 327680 && !(d.length >= 0x20 && (d[0x1C] | (d[0x1D] << 8) | (d[0x1E] << 16) | (d[0x1F] << 24)) === d.length);
   class Disk {
     constructor(buf, name) {
       const d = new Uint8Array(buf);
       this.name = name || '';
       if (isDSK(d)) { this.fromDSK(d); return; }
+      if (isRaw2D(d)) { this.fromRaw(d); return; }
       const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
       this.label = d.slice(0, 17);
       this.wp = d[0x1A] === 0x10;
@@ -61,6 +65,15 @@
         p += tsize;
       }
       for (let i = 0; i < 164; i++) if (!this.tracks[i]) this.tracks[i] = [];
+      this.changed = false;
+    }
+    fromRaw(d) {
+      this.label = new Uint8Array(17); this.wp = false; this.type = 0; this.tracks = [];
+      for (let t = 0; t < 164; t++) {
+        const secs = [];
+        if (t < 80) for (let r = 0; r < 16; r++) { const o = (t * 16 + r) * 256; secs.push({ c: t >> 1, h: t & 1, r: r + 1, n: 1, dens: 0, del: 0, st: 0, data: d.slice(o, o + 256) }); }
+        this.tracks.push(secs);
+      }
       this.changed = false;
     }
     sectors(cyl, side) { return this.tracks[cyl * 2 + side] || []; }
