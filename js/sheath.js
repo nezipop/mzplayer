@@ -405,7 +405,9 @@
     P.sosDir = function () {
       const m = this.ram, d = this.sosDiskNo();
       if (!isDisk(m[0x1F5D]) || !this.fdc.disks[d]) return false;
-      const fat = this.sosReadRec(d, this.sosFatRec()); let free = 0; if (fat) for (let k = 0; k < 256; k++) if (fat[k] === 0) free++;
+      // only the clusters on the disk (#MXTRK, 1 cluster = 1 track): a disk made under X1 Hu-BASIC has 00h past them in the
+      //   FAT, not 8Fh (testsw/x1sword/X1Sword.d88: the real S-OS says $4B, counting all 256 said $CB)
+      const fat = this.sosReadRec(d, this.sosFatRec()), ncl = Math.min(256, this.ram[0x1F66] || 80); let free = 0; if (fat) for (let k = 0; k < ncl; k++) if (fat[k] === 0) free++;
       this.sosText('$' + free.toString(16).toUpperCase().padStart(2, '0') + ' Clusters Free'); this.sosPut(13);
       for (const x of this.sosDirList(d)) {
         const e = x.e; if (e[0] === 0 || e[0] === 0xFE) continue;
@@ -503,7 +505,7 @@
       if (slot < 0) slot = dir.length;
       if (slot >= 128) return 9;
       const nrec = Math.max(1, Math.ceil(data.length / 256)), ncl = Math.ceil(nrec / 16), free = [];
-      for (let k = 0; k < 256 && free.length < ncl; k++) if (fat[k] === 0) free.push(k);
+      for (let k = 0, top = Math.min(256, this.ram[0x1F66] || 80); k < top && free.length < ncl; k++) if (fat[k] === 0) free.push(k);   // clusters on the disk only (as DIR)
       if (free.length < ncl) return 9;
       const f2 = fat;
       for (let k = 0; k < ncl; k++) f2[free[k]] = k + 1 < ncl ? free[k + 1] : 0x80 + ((nrec - 1) & 15);
