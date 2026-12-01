@@ -21,10 +21,16 @@
     Digit8: [9, 0], Digit9: [9, 1], Quote: [9, 2], Semicolon: [9, 3], Minus: [9, 4], BracketLeft: [9, 5], BracketRight: [9, 6],
     // row 10: ] CLR/HOME INST/DEL
     Backslash: [10, 0], Home: [10, 2], Backspace: [10, 3], Delete: [10, 3], Insert: [10, 3],
-    // row 11: GRPH SFT-LOCK SHIFT カナ
-    AltLeft: [11, 0], ControlLeft: [11, 0], CapsLock: [11, 1], ShiftLeft: [11, 2], ShiftRight: [11, 2],
-    KanaMode: [11, 3], AltRight: [11, 3], ControlRight: [11, 3], Lang1: [11, 3], NonConvert: [11, 0], Convert: [11, 3],
+    // row 11: GRPH SFT-LOCK SHIFT カナ (2026-12-01, the author's choice): GRPH = both Alts (Option on a Mac), カナ =
+    //   カタカナひらがな, 無変換, 変換 and a Mac's かな (Lang1).  On the English keyboard the right Alt is カナ (US_KANA:
+    //   it has no 変換 keys).  The Ctrls are not used: Ctrl+W / T / N close or open a tab and Chrome does not let a
+    //   page stop them (GRPH+W closed the tab).
+    AltLeft: [11, 0], AltRight: [11, 0], CapsLock: [11, 1], ShiftLeft: [11, 2], ShiftRight: [11, 2],
+    KanaMode: [11, 3], Lang1: [11, 3], NonConvert: [11, 3], Convert: [11, 3],
   };
+  const US_KANA = { AltRight: [11, 3] };
+  // keys whose keyup may never come (カタカナひらがな on Windows with an IME, a Mac's かな in Chrome): sent as a tap
+  const TAP_CODES = new Set(['KanaMode', 'Lang1']);
   // the names on the MZ keys, for the screen keyboard and the table on the page
   const NAMES = [
     ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8'],
@@ -57,10 +63,11 @@
   // the PC keys that go by the character typed on the English keyboard
   const US_CHAR_CODES = new Set(['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
     'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash', 'Backquote']);
-  function lookup(code, arrowNum) {
+  function lookup(code, arrowNum, kb) {
     if (arrowNum && ARROW_NUM[code]) return ARROW_NUM[code];
+    if (kb === 'us' && US_KANA[code]) return US_KANA[code];
     return K[code] || null;
   }
-  g.MZKEYS = { K, NAMES, ARROW_NUM, lookup, CHAR, US_CHAR_CODES };
+  g.MZKEYS = { K, NAMES, ARROW_NUM, lookup, CHAR, US_CHAR_CODES, US_KANA, TAP_CODES };
   if (typeof module !== 'undefined' && module.exports) module.exports = g.MZKEYS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

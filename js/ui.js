@@ -177,7 +177,9 @@
   //   key's row ('_' for '0' right after '"', ':' as '*'; test/kb_race.js).  Characters needing another SHIFT wait for
   //   the older ones to finish (the oldest key held decides SHIFT).  The times are the MZ's own (cpu.t), so x N keeps it.
   const keysDown = new Map(), osk = new Set();
+  //   TAP_CODES (カタカナひらがな, a Mac's かな: their keyup may never come) are let go at once and shown for TAP_HOLD.
   const SHIFT_LEAD = 0.02 * window.MZ.CPU_HZ, MIN_HOLD = 0.03 * window.MZ.CPU_HZ, KEY_GAP = 0.02 * window.MZ.CPU_HZ;
+  const TAP_HOLD = 0.1 * window.MZ.CPU_HZ;
   let charGapUntil = -Infinity;   // no character key before this T (KEY_GAP after the last one went)
   let shiftHold = null, keyPending = false;   // shiftHold = { want, until } after a character key has gone
   let shiftNow = false, shiftAt = -Infinity;   // the MZ's SHIFT as last set, and since when
@@ -189,7 +191,7 @@
     // keys let go: gone once they have shown for MIN_HOLD (a character key leaves its SHIFT for SHIFT_LEAD)
     for (const [code, e] of keysDown) {
       if (e.down) continue;
-      if (e.seen !== null && t - e.seen >= MIN_HOLD) {
+      if (e.seen !== null && t - e.seen >= (e.tap ? TAP_HOLD : MIN_HOLD)) {
         keysDown.delete(code);
         if (e.c || e.q) charGapUntil = t + KEY_GAP;
         if (e.c) shiftHold = { want: e.c[2], until: t + SHIFT_LEAD };
@@ -245,9 +247,14 @@
       if (c) keyDown(e.code, { c });
       return;
     }
-    const k = KEYS.lookup(e.code, set.arrowNum);
+    const k = KEYS.lookup(e.code, set.arrowNum, set.kb);
     if (!k) return;
     e.preventDefault();
+    if (KEYS.TAP_CODES.has(e.code)) {   // a tap: let go now (held TAP_HOLD of the MZ's time)
+      if (e.repeat) return;
+      keysDown.delete(e.code); keyDown(e.code, { k, tap: true }); const x = keysDown.get(e.code); if (x) x.down = false; syncKeys();
+      return;
+    }
     let line = false; if (set.kb === 'us') for (const x of keysDown.values()) if (x.c || x.q) { line = true; break; }
     keyDown(e.code, line ? { k, q: true } : { k });
   });
@@ -509,8 +516,9 @@
   // the key table on the page (Japanese keyboard: by position; English keyboard: the digits and symbols by the character)
   function keyTable() {
     const rev = {};
-    for (const [code, rb] of Object.entries(KEYS.K)) {
+    for (let [code, rb] of Object.entries(KEYS.K)) {
       if (set.kb === 'us' && KEYS.US_CHAR_CODES.has(code)) continue;
+      if (set.kb === 'us' && KEYS.US_KANA[code]) rb = KEYS.US_KANA[code];
       const n = KEYS.NAMES[rb[0]][rb[1]]; (rev[n] = rev[n] || []).push(code.replace(/^Key|^Digit/, ''));
     }
     let h = '';

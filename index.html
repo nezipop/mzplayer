@@ -243,7 +243,7 @@
     <details>
       <summary>キーの対応(PC → MZ)</summary>
       <table class="keys" id="keyTable"></table>
-      <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、左 Ctrl・左 Alt = GRPH、右 Ctrl・右 Alt・かな = カナ、CapsLock = SFT LOCK。テンキーはそのまま MZ のテンキー(* = 00)。英語配列のときは、数字・記号のキーは打った字が MZ で出るように送ります(たとえば Shift+2 の @ は MZ の @ のキー、' は MZ の SHIFT+7)。英字は位置のまま(MZ では SHIFT なしが大文字)。</p>
+      <p class="note">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、Alt(Mac は Option)= GRPH、カタカナひらがな・無変換・変換・Mac のかな = カナ(英語配列のときは右 Alt もカナ。GRPH は左 Alt だけ)、CapsLock = SFT LOCK。Ctrl は使いません(Ctrl+W などはブラウザがタブを閉じるため)。テンキーはそのまま MZ のテンキー(* = 00)。英語配列のときは、数字・記号のキーは打った字が MZ で出るように送ります(たとえば Shift+2 の @ は MZ の @ のキー、' は MZ の SHIFT+7)。英字は位置のまま(MZ では SHIFT なしが大文字)。</p>
     </details>
     <div class="bar resetAll"><button id="resetAll">初期に戻す…</button><span class="note">設定・前回入れていたディスクとテープ・欄の開閉を、初めて開いたときの状態に戻します。ROM・ステート・ディスクに書き込んだ中身・ゲームごとのキーの並びは残ります。</span></div>
   </details>
@@ -274,17 +274,17 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612010709"></script>
-<script src="js/fdc.js?v=202612010709"></script>
-<script src="js/pit8253.js?v=202612010709"></script>
-<script src="js/tape.js?v=202612010709"></script>
-<script src="js/mz.js?v=202612010709"></script>
-<script src="js/sheath.js?v=202612010709"></script>
-<script src="js/audio.js?v=202612010709"></script>
-<script src="js/font16.js?v=202612010709"></script>
-<script src="js/keymap.js?v=202612010709"></script>
-<script src="js/store.js?v=202612010709"></script>
-<script src="js/state.js?v=202612010709"></script>
-<script src="js/ui.js?v=202612010709"></script>
+<script src="js/z80.js?v=202612011051"></script>
+<script src="js/fdc.js?v=202612011051"></script>
+<script src="js/pit8253.js?v=202612011051"></script>
+<script src="js/tape.js?v=202612011051"></script>
+<script src="js/mz.js?v=202612011051"></script>
+<script src="js/sheath.js?v=202612011051"></script>
+<script src="js/audio.js?v=202612011051"></script>
+<script src="js/font16.js?v=202612011051"></script>
+<script src="js/keymap.js?v=202612011051"></script>
+<script src="js/store.js?v=202612011051"></script>
+<script src="js/state.js?v=202612011051"></script>
+<script src="js/ui.js?v=202612011051"></script>
 </body>
 </html>
