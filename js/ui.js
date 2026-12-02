@@ -11,7 +11,7 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -80,8 +80,17 @@
     if (big.width !== 640 * k) { big.width = 640 * k; big.height = 400 * k; }
     present();
   }
+  // scan lines (2026-12-02, asked for by a player; the author chose なし / 弱 / 強): the lower half of each MZ line is
+  //   darkened in the enlarged picture, before it is shrunk to the screen.  Not when an MZ line has fewer than 2 of the
+  //   screen's dots (the stripes would blur into bands); the saved PNG has none (it is made from src)
+  const SCAN_DARK = { weak: 0.3, strong: 0.6 };
+  const scanOn = () => SCAN_DARK[set.scan] && canvas.height / 200 >= 2;
   function present() {
     bctx.imageSmoothingEnabled = false; bctx.drawImage(src, 0, 0, big.width, big.height);
+    if (scanOn()) {
+      const k = big.height / 400; bctx.fillStyle = 'rgba(0,0,0,' + SCAN_DARK[set.scan] + ')';
+      for (let y = 0; y < 200; y++) bctx.fillRect(0, (2 * y + 1) * k, big.width, k);
+    }
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(big, 0, 0, canvas.width, canvas.height);
   }
@@ -515,8 +524,11 @@
     pk.addEventListener('contextmenu', e => e.preventDefault());
     zl.appendChild(pk); side.appendChild(zl);
     pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
-    // the letters, digits and symbols (up to 10 keys a row), with their kana small
+    // the letters, digits and symbols (up to 10 keys a row), with their kana small; above them TAB, the arrows, CLR, BREAK
     const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
+    // the top row (2026-12-02, the author: BASIC needs SHIFT + BREAK and SHIFT + CLR, so these are on this face too;
+    //   F1-F10 stay on 機能 for now)
+    kp.appendChild(line(['TAB', '↑', '↓', '←', '→', 'CLR', ['BREAK', 'BREAK', 1.4]]));
     kanaLabels = true;
     kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']));
     kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
@@ -714,18 +726,6 @@
   $('b2kcBoot').addEventListener('click', () => basic2kStart(null, true));
   $('b2kBoot2').addEventListener('click', () => basic2kStart(null, false));   // (the same in the card of the demos: 2026-12-02)
   $('b2kcBoot2').addEventListener('click', () => basic2kStart(null, true));
-  // the BASIC sample (STAR CATCH, the author's, in demo/; basic2k/demo/STARCATCH.bas): 2K COLOR BASIC, LOAD, RUN.
-  //   The drives are emptied (as for the demos) and the tape holds the sample only (no question: it is ours)
-  $('b2kSample').addEventListener('click', async () => {
-    const b = $('b2kSample');
-    try {
-      const r = await fetch(b.dataset.demoBas); if (!r.ok) throw new Error(r.status);
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
-      media.tape = [{ name: b.dataset.name + '.mzt', bytes }]; if (mz) mz.tape.load(bytes, false); saveSession(); showTape();
-      basic2kStart(b.dataset.name, needsColor(Tape.parseMZT(bytes)[0]));
-    } catch (e) { ask('サンプルを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
-  });
   // ---- SHEATH (S-OS 互換, sheath.js; 2026-11-30): a tape for S-OS "SWORD" (MZ.isSOS) -----------------------
   //   Started as it is it would run without S-OS and go wrong, so ask whenever the tape would be started next (not
   //   while a program runs, nor in SHEATH, whose monitor reads it with L).  [SHEATH で起動]: power on, then SHEATH
@@ -1039,6 +1039,8 @@
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
   $('romAutoTape').checked = set.romAutoTape;
   $('romAutoTape').addEventListener('change', e => { set.romAutoTape = e.target.checked; saveSet(); if (mz) mz.romAutoTape = set.romAutoTape; });
+  $('scan').value = set.scan;
+  $('scan').addEventListener('change', e => { set.scan = e.target.value; saveSet(); present(); });
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   // the size of the pad of the screen keyboard (the wheel, or the left / right buttons): 100-168 px, kept in this browser
