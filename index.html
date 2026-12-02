@@ -194,6 +194,7 @@
     <div class="bar"><span class="barLabel">BASIC</span>
       <button id="b2kBoot2">2K BASIC</button>
       <button id="b2kcBoot2">2K COLOR BASIC</button>
+      <button id="b2kbBoot2">2K BASIC 80B</button>
     </div>
     <div class="note">このプレイヤーに付いている BASIC(MZ-1Z001 / MZ-1Z002 と同じように動くように書いたもの)。Ready が出たら BASIC を打ち込めます。</div>
   </div>
@@ -223,7 +224,7 @@
     <div class="row rom"><span>IPL 80B</span><span class="name" id="ipl80bName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="ipl80bFile" type="file" hidden></label><button id="ipl80bDel">消す</button></span></div>
     <div class="row rom" style="display:none"><span>S-OS 2000/2200</span><span class="name" id="sos2000Name">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos2000File" type="file" hidden multiple></label><button id="sos2000Del">消す</button></span></div>
     <div class="row rom" style="display:none"><span>S-OS 80B</span><span class="name" id="sos80bName">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos80bFile" type="file" hidden multiple></label><button id="sos80bDel">消す</button></span></div>
-    <div class="row rom"><span>BASIC</span><span class="name">2K BASIC / 2K COLOR BASIC(プレイヤー付属。MZ-1Z001 / MZ-1Z002 と同じように動く BASIC)</span><span class="acts"><button id="b2kBoot">起動</button><button id="b2kcBoot">COLOR で起動</button></span></div>
+    <div class="row rom"><span>BASIC</span><span class="name">2K BASIC / 2K COLOR BASIC / 2K BASIC 80B(プレイヤー付属。MZ-1Z001 / MZ-1Z002 / SB-5520 と同じように動く BASIC)</span><span class="acts"><button id="b2kBoot">起動</button><button id="b2kcBoot">COLOR で起動</button><button id="b2kbBoot">80B で起動</button></span></div>
     <div class="row rom"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
     <div class="row rom"><span>漢字</span><span class="name" id="kanjiName">なし</span><span class="acts"><label class="btn">読み込む<input id="kanjiFile" type="file" hidden></label><button id="kanjiDel">消す</button></span></div>
     <div class="row rom"><span>漢字の辞書</span><span class="name" id="kdicName">なし</span><span class="acts"><label class="btn">読み込む<input id="kdicFile" type="file" hidden></label><button id="kdicDel">消す</button></span></div>
@@ -286,18 +287,18 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612020033"></script>
-<script src="js/fdc.js?v=202612020033"></script>
-<script src="js/pit8253.js?v=202612020033"></script>
-<script src="js/tape.js?v=202612020033"></script>
-<script src="js/mz.js?v=202612020033"></script>
-<script src="js/sheath.js?v=202612020033"></script>
-<script src="js/basic2k.js?v=202612020033"></script>
-<script src="js/audio.js?v=202612020033"></script>
-<script src="js/font16.js?v=202612020033"></script>
-<script src="js/keymap.js?v=202612020033"></script>
-<script src="js/store.js?v=202612020033"></script>
-<script src="js/state.js?v=202612020033"></script>
-<script src="js/ui.js?v=202612020033"></script>
+<script src="js/z80.js?v=202612020144"></script>
+<script src="js/fdc.js?v=202612020144"></script>
+<script src="js/pit8253.js?v=202612020144"></script>
+<script src="js/tape.js?v=202612020144"></script>
+<script src="js/mz.js?v=202612020144"></script>
+<script src="js/sheath.js?v=202612020144"></script>
+<script src="js/basic2k.js?v=202612020144"></script>
+<script src="js/audio.js?v=202612020144"></script>
+<script src="js/font16.js?v=202612020144"></script>
+<script src="js/keymap.js?v=202612020144"></script>
+<script src="js/store.js?v=202612020144"></script>
+<script src="js/state.js?v=202612020144"></script>
+<script src="js/ui.js?v=202612020144"></script>
 </body>
 </html>
