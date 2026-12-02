@@ -106,11 +106,12 @@
   #osk .crosspad .u { left: 33%; top: 0; } #osk .crosspad .d { left: 33%; bottom: 0; } #osk .crosspad .l { left: 0; top: 33%; } #osk .crosspad .r { right: 0; top: 33%; }
   #osk .lrpad { display: flex; gap: 8px; flex: none; width: var(--pad, 136px); }
   #osk .lrpad .k.lr { height: calc(var(--pad, 136px) * 0.66); font-size: 26px; margin: 0; }
-  #osk .side { flex: 1 1 auto; min-width: 0; }
-  #osk .side .k { height: 48px; font-size: 14px; }
+  #osk .side { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
+  #osk .side .k { height: auto; font-size: 14px; }
   #osk .padEdit { margin-left: 0; } #osk .padEdit.on { background: #3a3218; border-color: #b8962f; }
   #osk .padbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; } #osk .padbar select, #osk .padbar button { font-size: 13px; } #osk .padSz { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dim); } #osk .padSz input { width: 110px; }
-  #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); flex: 0 0 42px; }
+  #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); border-color: #2a2f37; } #osk .side.editing .k:not(.plus) { touch-action: none; } #osk .k.drag { z-index: 5; opacity: .85; border-color: #b8962f; }
+  #padPick .szs { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; } #padPick .sz { display: flex; align-items: center; gap: 6px; } #padPick .sz b { min-width: 1.5em; text-align: center; } #padPick .sz button { min-width: 40px; }
   #padPick { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 21; }
   #padPick .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: calc(100% - 24px); max-width: 560px; max-height: calc(100% - 24px); overflow: auto; }
   #padPick p { margin: 0 0 8px; } #padPick .grid { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
@@ -182,7 +183,7 @@
       <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
     </select>
     <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select>
-    <button id="resetBtn" title="IPL リセット / 電源を入れ直す(押すと、どちらかを選ぶ窓が出ます)">リセット…</button>
+    <button id="resetBtn" title="IPL リセット / 電源を入れ直す / 全部排出して電源を入れ直す(押すと、選ぶ窓が出ます)">リセット…</button>
   </div>
 
 
@@ -292,18 +293,18 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612022137"></script>
-<script src="js/fdc.js?v=202612022137"></script>
-<script src="js/pit8253.js?v=202612022137"></script>
-<script src="js/tape.js?v=202612022137"></script>
-<script src="js/mz.js?v=202612022137"></script>
-<script src="js/sheath.js?v=202612022137"></script>
-<script src="js/basic2k.js?v=202612022137"></script>
-<script src="js/audio.js?v=202612022137"></script>
-<script src="js/font16.js?v=202612022137"></script>
-<script src="js/keymap.js?v=202612022137"></script>
-<script src="js/store.js?v=202612022137"></script>
-<script src="js/state.js?v=202612022137"></script>
-<script src="js/ui.js?v=202612022137"></script>
+<script src="js/z80.js?v=202612022228"></script>
+<script src="js/fdc.js?v=202612022228"></script>
+<script src="js/pit8253.js?v=202612022228"></script>
+<script src="js/tape.js?v=202612022228"></script>
+<script src="js/mz.js?v=202612022228"></script>
+<script src="js/sheath.js?v=202612022228"></script>
+<script src="js/basic2k.js?v=202612022228"></script>
+<script src="js/audio.js?v=202612022228"></script>
+<script src="js/font16.js?v=202612022228"></script>
+<script src="js/keymap.js?v=202612022228"></script>
+<script src="js/store.js?v=202612022228"></script>
+<script src="js/state.js?v=202612022228"></script>
+<script src="js/ui.js?v=202612022228"></script>
 </body>
 </html>
