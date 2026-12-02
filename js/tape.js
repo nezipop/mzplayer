@@ -326,7 +326,8 @@
       return true;
     }
   }
-  // a recording of a cassette (.wav, PCM 8 / 16 bit, any rate) -> MZT bytes (null if nothing could be read).
+  // a recording of a cassette (.wav: PCM 8 / 16 / 24 / 32 bit or float, any rate, the loudest channel) -> MZT bytes
+  //   (null if nothing could be read).
   //   Pulse lengths are measured edge to edge (both polarities are tried); the short / long threshold comes from the
   //   recording itself, so a tape that ran a little fast or slow is read too.  Blocks with a bad checksum are skipped
   //   (BASIC writes each block twice, the second copy is used then).
@@ -396,26 +397,57 @@
     for (let i = 0; i < d.length; i++) { const v = d[i] & 0x80 ? 0xe0 : 0x20; out.fill(v, o, o + (d[i] & 0x7f)); o += d[i] & 0x7f; }
     return out;
   }
+  // a WAV's samples, one channel, as 16-bit numbers: PCM 8 / 16 / 24 / 32 bit or 32 / 64-bit float, plain or
+  //   WAVE_FORMAT_EXTENSIBLE (what iPhone apps often write).  Of two or more channels the loudest is taken (a deck
+  //   recorded on one side only).  null if not a WAV that can be read
+  // what kind of WAV it is, for the message when it cannot be read: '44100 Hz・16 ビット・ステレオ' ('' if not a WAV)
+  function wavInfo(buf) {
+    const d = new Uint8Array(buf), dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    const str = (o, n) => String.fromCharCode.apply(null, d.subarray(o, o + n));
+    if (d.length < 44 || str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return '';
+    for (let o = 12; o + 24 <= d.length;) {
+      const n = dv.getUint32(o + 4, true);
+      if (str(o, 4) === 'fmt ') {
+        let tag = dv.getUint16(o + 8, true); const ch = dv.getUint16(o + 10, true);
+        if (tag === 0xfffe && n >= 40) tag = dv.getUint16(o + 32, true);
+        return dv.getUint32(o + 12, true) + ' Hz・' + dv.getUint16(o + 22, true) + ' ビット' + (tag === 3 ? '(小数)' : tag !== 1 ? '(圧縮 ' + tag + ')' : '') + '・' + (ch === 1 ? 'モノラル' : ch === 2 ? 'ステレオ' : ch + ' チャンネル');
+      }
+      o += 8 + n + (n & 1);
+    }
+    return 'WAV';
+  }
   function readPCM(buf) {
     const d = new Uint8Array(buf), dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
     const str = (o, n) => String.fromCharCode.apply(null, d.subarray(o, o + n));
     if (d.length < 44 || str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return null;
-    let o = 12, ch = 1, bits = 8, rate = 0, data = null;
+    let o = 12, ch = 1, bits = 8, rate = 0, tag = 1, data = null;
     while (o + 8 <= d.length) {
       const id = str(o, 4), n = dv.getUint32(o + 4, true);
-      if (id === 'fmt ') { ch = dv.getUint16(o + 10, true); rate = dv.getUint32(o + 12, true); bits = dv.getUint16(o + 22, true); }
-      else if (id === 'data') data = [o + 8, Math.min(n, d.length - o - 8)];
+      if (id === 'fmt ') {
+        tag = dv.getUint16(o + 8, true); ch = dv.getUint16(o + 10, true); rate = dv.getUint32(o + 12, true); bits = dv.getUint16(o + 22, true);
+        if (tag === 0xfffe && n >= 40) tag = dv.getUint16(o + 32, true);   // EXTENSIBLE: the sub-format's first 2 bytes
+      }
+      else if (id === 'data') { data = [o + 8, Math.min(n, d.length - o - 8)]; if (n > d.length) break; }
       o += 8 + n + (n & 1);
     }
-    if (!data || !rate || (bits !== 8 && bits !== 16)) return null;
-    const step = ch * bits / 8, ns = Math.floor(data[1] / step), smp = new Int16Array(ns);
-    for (let i = 0, q = data[0]; i < ns; i++, q += step) smp[i] = bits === 8 ? d[q] - 128 : dv.getInt16(q, true);
-    return { smp, rate, full: bits === 8 ? 128 : 32768 };
+    const flt = tag === 3;
+    if (!data || !rate || !ch || (flt ? bits !== 32 && bits !== 64 : tag !== 1 || ![8, 16, 24, 32].includes(bits))) return null;
+    const bps = bits / 8, step = ch * bps, ns = Math.floor(data[1] / step);
+    const get = q => flt ? (bits === 32 ? dv.getFloat32(q, true) : dv.getFloat64(q, true)) * 32767
+      : bits === 8 ? (d[q] - 128) * 256 : bits === 16 ? dv.getInt16(q, true) : bits === 24 ? (dv.getInt16(q + 1, true) * 256 + d[q]) / 256 : dv.getInt32(q, true) / 65536;
+    let c0 = 0;
+    if (ch > 1) {   // the loudest channel (a quick look at up to 200,000 samples)
+      let best = -1; const lim = Math.min(ns, 200000);
+      for (let c = 0; c < ch; c++) { let e = 0; for (let i = 0, q = data[0] + c * bps; i < lim; i++, q += step) e += Math.abs(get(q)); if (e > best) { best = e; c0 = c; } }
+    }
+    const smp = new Int16Array(ns);
+    for (let i = 0, q = data[0] + c0 * bps; i < ns; i++, q += step) { const v = Math.round(get(q)); smp[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+    return { smp, rate, full: 32768 };
   }
   function decodeBits(b) {
     const files = [], re = /1{15,}0{15,}1/g;
     const read = (p, n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++, p += 9) { if (p + 9 > b.length || b[p] !== '1') return null; out[i] = parseInt(b.substr(p + 1, 8), 2); } return out; };
-    const ones = (a, n) => { let c = 0; for (let i = 0; i < n; i++) for (let v = a[i]; v; v &= v - 1) c++; return c; };
+    const ones = (a, n) => { let c = 0; for (let i = 0; i < n; i++) for (let v = a[i]; v; v &= v - 1) c++; return c & 0xffff; };   // 2 bytes: a big body wraps
     let hdr = null, got = true, m;
     while ((m = re.exec(b))) {
       const longs = m[0].indexOf('0'), end = m.index + m[0].length;
@@ -431,7 +463,7 @@
     }
     return files;
   }
-  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV; Tape.wavPulses = wavPulses; Tape.casToWAV = casToWAV;
+  Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV; Tape.wavPulses = wavPulses; Tape.wavInfo = wavInfo; Tape.canReadWAV = b => !!readPCM(b); Tape.casToWAV = casToWAV;
   g.Tape = Tape;
   if (typeof module !== 'undefined' && module.exports) module.exports = { Tape };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
