@@ -192,11 +192,10 @@
     </div>
     <div class="note">作者の自作ゲーム(4 本とも MZ-2000 用)。ボタンを押すとドライブ 1 に入れて電源を入れ直します(入っていたディスクは出します)。</div>
     <div class="bar"><span class="barLabel">BASIC</span>
-      <button id="b2kSample" data-demo-bas="demo/STARCATCH.mzt" data-name="STAR CATCH">STAR CATCH</button>
       <button id="b2kBoot2">2K BASIC</button>
       <button id="b2kcBoot2">2K COLOR BASIC</button>
     </div>
-    <div class="note">このプレイヤーに付いている BASIC(MZ-1Z001 / MZ-1Z002 と同じように動くように書いたもの)。STAR CATCH は 2K COLOR BASIC で動く短い BASIC のゲームです(SPACE で始め、← → でかごを動かして星を受けます。BREAK で止めて LIST と打つと、プログラムが見られます)。2K BASIC・2K COLOR BASIC は、Ready が出たら BASIC を打ち込めます。</div>
+    <div class="note">このプレイヤーに付いている BASIC(MZ-1Z001 / MZ-1Z002 と同じように動くように書いたもの)。Ready が出たら BASIC を打ち込めます。</div>
   </div>
 
   <div class="card">
@@ -247,6 +246,7 @@
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
       <label><input type="checkbox" id="romAutoTape" checked> IPL ROM のときも、ドライブ 1 が空でテープがあればテープから起動(C を押す代わり)</label>
       <label><input type="checkbox" id="dots"> ドットを正方形に(16:10)</label>
+      <label>走査線 <select id="scan"><option value="off">なし</option><option value="weak">弱</option><option value="strong">強</option></select> <span class="note">(ブラウザの表示が小さいときは出しません)</span></label>
       <label><input type="checkbox" id="vwait" checked> V-RAM の待ちを入れる(本物の速さ)</label>
       <label><input type="checkbox" id="drives4"> ドライブを 4 台出す</label>
       <label>十字の大きさ <input type="range" id="padSize" min="100" max="168" step="4"> <span id="padSizeV"></span></label>
@@ -265,7 +265,7 @@
       <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
         ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、EmuZ-2000 TF-Edition のステート = MZE(保存したときの続きから。機種は MZ-2200 になります)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
       <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには「音 あり」のボタン)。ディスクがあればディスクから、無ければテープから起動します。</li>
-      <li><b>BASIC が要るソフト</b>: MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムのテープを開くと、「2K BASIC で動かしますか?」と聞きます。<b>2K BASIC</b> は、MZ-1Z001 と同じように動くように、このプレイヤーのために書いた BASIC です。押すと 2K BASIC を起動して、<code>LOAD</code>・<code>RUN</code> をプレイヤーが打ちます(BASIC のあとに機械語が続くテープもそのまま)。MZ-1Z002(カラーの BASIC)のプログラム(COLOR・CCOLOR・BOX・PAINT・CIRCLE を使うもの)は、<b>2K COLOR BASIC</b> で動かします。「すぐに試せるもの」の BASIC の段(または ROM の欄の「BASIC」の「起動」「COLOR で起動」)で、BASIC だけを起動することもできます。BASIC の段の「STAR CATCH」は、2K COLOR BASIC で動く短い BASIC のゲームです。モニタのコマンド(<code>MON</code>)は、まだ使えません。お手持ちの BASIC で動かすときは、BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
+      <li><b>BASIC が要るソフト</b>: MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムのテープを開くと、「2K BASIC で動かしますか?」と聞きます。<b>2K BASIC</b> は、MZ-1Z001 と同じように動くように、このプレイヤーのために書いた BASIC です。押すと 2K BASIC を起動して、<code>LOAD</code>・<code>RUN</code> をプレイヤーが打ちます(BASIC のあとに機械語が続くテープもそのまま)。MZ-1Z002(カラーの BASIC)のプログラム(COLOR・CCOLOR・BOX・PAINT・CIRCLE を使うもの)は、<b>2K COLOR BASIC</b> で動かします。「すぐに試せるもの」の BASIC の段(または ROM の欄の「BASIC」の「起動」「COLOR で起動」)で、BASIC だけを起動することもできます。モニタのコマンド(<code>MON</code>)は、まだ使えません。お手持ちの BASIC で動かすときは、BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
       <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
@@ -286,18 +286,18 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612012314"></script>
-<script src="js/fdc.js?v=202612012314"></script>
-<script src="js/pit8253.js?v=202612012314"></script>
-<script src="js/tape.js?v=202612012314"></script>
-<script src="js/mz.js?v=202612012314"></script>
-<script src="js/sheath.js?v=202612012314"></script>
-<script src="js/basic2k.js?v=202612012314"></script>
-<script src="js/audio.js?v=202612012314"></script>
-<script src="js/font16.js?v=202612012314"></script>
-<script src="js/keymap.js?v=202612012314"></script>
-<script src="js/store.js?v=202612012314"></script>
-<script src="js/state.js?v=202612012314"></script>
-<script src="js/ui.js?v=202612012314"></script>
+<script src="js/z80.js?v=202612020002"></script>
+<script src="js/fdc.js?v=202612020002"></script>
+<script src="js/pit8253.js?v=202612020002"></script>
+<script src="js/tape.js?v=202612020002"></script>
+<script src="js/mz.js?v=202612020002"></script>
+<script src="js/sheath.js?v=202612020002"></script>
+<script src="js/basic2k.js?v=202612020002"></script>
+<script src="js/audio.js?v=202612020002"></script>
+<script src="js/font16.js?v=202612020002"></script>
+<script src="js/keymap.js?v=202612020002"></script>
+<script src="js/store.js?v=202612020002"></script>
+<script src="js/state.js?v=202612020002"></script>
+<script src="js/ui.js?v=202612020002"></script>
 </body>
 </html>
