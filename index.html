@@ -94,7 +94,7 @@
   #osk .k { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; height: 42px; margin: 2px; border: 1px solid #39414d; border-radius: 6px; background: #222832; font-size: 12px; touch-action: none; overflow: hidden; white-space: nowrap; }
   #osk .k.on { background: var(--on); border-color: #3f9a64; }
   #osk .line { display: flex; }
-  #osk .k.two { flex-direction: column; line-height: 1.1; } #osk .k .kn { font-size: 10px; color: var(--dim); } #osk.kanaMode .k.ch { color: #ffe9a8; } #osk.kanaMode .k.ch .kn { color: #c9b27a; } #osk .k .gl img { width: 18px; height: 18px; image-rendering: pixelated; display: block; } #osk .k .kn img { width: 11px; height: 11px; image-rendering: pixelated; opacity: .75; display: block; margin: 1px auto 0; }
+  #osk .k.two { flex-direction: column; line-height: 1.1; } #osk .k .kn { font-size: 10px; color: var(--dim); } #osk .k .kn.fk { font-size: 9px; display: inline-block; white-space: nowrap; transform-origin: center; } #osk.kanaMode .k.ch { color: #ffe9a8; } #osk.kanaMode .k.ch .kn { color: #c9b27a; } #osk .k .gl img { width: 18px; height: 18px; image-rendering: pixelated; display: block; } #osk .k .kn img { width: 11px; height: 11px; image-rendering: pixelated; opacity: .75; display: block; margin: 1px auto 0; }
   #osk .k.gap { visibility: hidden; }
   #osk .tenkey { display: flex; align-items: flex-start; margin-top: 6px; } #osk .tenkey .tl { font-size: 11px; color: var(--dim); padding: 14px 6px 0 2px; white-space: nowrap; } #osk .tgrid { flex: 1 1 auto; max-width: 260px; display: grid; grid-template-columns: repeat(4, 1fr); } #osk .tgrid .k.ent { grid-column: 4; grid-row: 3 / span 2; height: auto; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; }
   #osk .padbox { display: flex; gap: 22px; align-items: center; justify-content: space-between; padding-left: var(--padL, 0px); }
@@ -292,18 +292,18 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612021002"></script>
-<script src="js/fdc.js?v=202612021002"></script>
-<script src="js/pit8253.js?v=202612021002"></script>
-<script src="js/tape.js?v=202612021002"></script>
-<script src="js/mz.js?v=202612021002"></script>
-<script src="js/sheath.js?v=202612021002"></script>
-<script src="js/basic2k.js?v=202612021002"></script>
-<script src="js/audio.js?v=202612021002"></script>
-<script src="js/font16.js?v=202612021002"></script>
-<script src="js/keymap.js?v=202612021002"></script>
-<script src="js/store.js?v=202612021002"></script>
-<script src="js/state.js?v=202612021002"></script>
-<script src="js/ui.js?v=202612021002"></script>
+<script src="js/z80.js?v=202612021050"></script>
+<script src="js/fdc.js?v=202612021050"></script>
+<script src="js/pit8253.js?v=202612021050"></script>
+<script src="js/tape.js?v=202612021050"></script>
+<script src="js/mz.js?v=202612021050"></script>
+<script src="js/sheath.js?v=202612021050"></script>
+<script src="js/basic2k.js?v=202612021050"></script>
+<script src="js/audio.js?v=202612021050"></script>
+<script src="js/font16.js?v=202612021050"></script>
+<script src="js/keymap.js?v=202612021050"></script>
+<script src="js/store.js?v=202612021050"></script>
+<script src="js/state.js?v=202612021050"></script>
+<script src="js/ui.js?v=202612021050"></script>
 </body>
 </html>

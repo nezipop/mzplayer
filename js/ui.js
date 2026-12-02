@@ -317,7 +317,8 @@
   //   "ゲーム": a direction pad (arrows, or the ten-key 8 2 4 6 when that setting is on; slide the finger to change
   //   direction, diagonals press two keys) and big buttons.  "文字" / "機能" (2026-12-01, the author's choice; before,
   //   one "キー全部" face of up to 13 keys a row): the letters, digits and symbols, and the F keys, TAB, SFT LOCK, CLR,
-  //   BREAK, arrows and the ten-key.  SHIFT stays down until the next key is let go.  カナ and GRPH are taps (TAP_HOLD,
+  //   BREAK, arrows and the ten-key.  SHIFT: a tap holds it until the next key is let go; held, it is down until let go
+//   (2026-12-02, the author).  カナ and GRPH are taps (TAP_HOLD,
   //   as the PC's カタカナひらがな): the MZ software keeps their on / off itself, so a button lit "on" was a lie.
   //   Each character key shows what SHIFT makes with it small (OSK_SHIFTED; 2026-12-02, the author: before, its kana).
   //   After カナ is pressed (on the screen or on the PC), the keys show the kana big and the small kana SHIFT makes
@@ -374,7 +375,7 @@
     oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph');
     $('osk').querySelectorAll('.k.ch').forEach(chLabel);
   }
-  const sticky = new Set();
+  const sticky = new Set(), held = {};   // held: SHIFT pressed and not let go yet ({ used: another key pressed meanwhile })
   const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
   //   plain: the "ゲーム" face's buttons are held while touched, SHIFT / カナ / GRPH too (a game reads them held)
   function keyEl(n, label, grow, plain) {
@@ -384,12 +385,23 @@
     if (kanaLabels) { b.classList.add('two', 'ch'); chLabel(b); }
     b.addEventListener('pointerdown', e => {
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
-      if (STICKY[n] && !plain) { const on = !sticky.has(n); if (on) sticky.add(n); else sticky.delete(n); b.classList.toggle('on', on); press(n, on); return; }
+      if (n === 'Fn') { setFRow(!fRow); return; }
+      if (STICKY[n] && !plain) {   // a tap: the next key only (again: off); held: down until let go, a normal key
+        if (sticky.has(n)) { sticky.delete(n); b.classList.remove('on'); press(n, false); return; }
+        held[n] = { used: false }; b.classList.add('on'); press(n, true); return;
+      }
+      for (const h in held) held[h].used = true;
       if (TAPKEY[n] && !plain) { if (paused || !mz) return; oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD); syncKeys(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150); return; }
       b.classList.add('on'); press(n, true);
     });
     const up = e => {
+      if (STICKY[n] && !plain && held[n]) {   // let go: used while held -> up; else it waits for the next key
+        e.preventDefault(); const used = held[n].used; delete held[n];
+        if (used) { b.classList.remove('on'); press(n, false); } else sticky.add(n);
+        return;
+      }
       if ((!plain && (STICKY[n] || TAPKEY[n])) || !b.classList.contains('on')) return;
+      if (fRow && /^F\d+$/.test(n)) setTimeout(() => setFRow(false), 0);   // an F key from the 文字 face: the digits again
       e.preventDefault(); b.classList.remove('on'); press(n, false);
       if (sticky.size) setTimeout(() => { for (const s of sticky) press(s, false); sticky.clear(); $('osk').querySelectorAll('.k.on').forEach(k => { if (STICKY[k.dataset.n]) k.classList.remove('on'); }); }, 80);
     };
@@ -468,9 +480,36 @@
   }
 
   let kanaLabels = false;   // keyEl makes character keys (chLabel) while this is on
+  // the 文字 face's F row: shown in place of the digits; the labels: the DEF KEY texts at 1240h (each to 0Dh, 7Fh = CR)
+  //   when a 2K BASIC runs (0000h is its JP 1303h) and that memory reads as 10 such texts, else none
+  let fRow = false;
+  function fkTexts() {
+    if (!mz || mz.ram[0] !== 0xc3 || mz.ram[1] !== 0x03 || mz.ram[2] !== 0x13) return null;   // the 2K BASICs: 0000h JP 1303h
+    const out = []; let a = 0x1240;
+    for (let i = 0; i < 10; i++) {
+      let t = '';
+      for (;;) { const c = mz.ram[a++]; if (c === 0x0d) break; if (a > 0x12e0 || t.length > 16 || !(c === 0x7f || (c >= 0x20 && c < 0x7f))) return null; t += c === 0x7f ? '↵' : String.fromCharCode(c); }
+      out.push(t);
+    }
+    return out;
+  }
+  function setFRow(on) {
+    fRow = on;
+    const kp = $('osk'), fl = kp.querySelector('.frow'), dl = kp.querySelector('.drow'); if (!fl || !dl) return;
+    fl.style.display = on ? '' : 'none'; dl.style.display = on ? 'none' : '';
+    kp.querySelectorAll('.k').forEach(k => { if (k.dataset.n === 'Fn') k.classList.toggle('on', on); });
+    if (on) {   // each text squeezed sideways to fit its key when longer ("DEF KEY(")
+      const t = fkTexts();
+      fl.querySelectorAll('.k').forEach((k, i) => {
+        const sm = k.querySelector('small'); if (!sm) return;
+        sm.textContent = t ? t[i].trim() || '\u00a0' : '\u00a0'; sm.style.transform = '';
+        const room = k.clientWidth - 4, w = sm.scrollWidth; if (w > room && room > 0) sm.style.transform = 'scaleX(' + (room / w).toFixed(3) + ')';
+      });
+    }
+  }
   function line(keys) { const d = document.createElement('div'); d.className = 'line'; for (const k of keys) d.appendChild(Array.isArray(k) ? keyEl(k[0], k[1], k[2]) : keyEl(k)); return d; }
   function buildOsk() {
-    const box = $('osk'); box.innerHTML = '';
+    const box = $('osk'); box.innerHTML = ''; fRow = false;
     const tabs = document.createElement('div'); tabs.className = 'tabs';
     const panes = {};
     const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
@@ -611,16 +650,20 @@
     // the letters, digits and symbols (up to 10 keys a row), with their kana small; above them TAB, the arrows, CLR, BREAK
     const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
     // the top row (2026-12-02, the author: BASIC needs SHIFT + BREAK and SHIFT + CLR, so these are on this face too;
-    //   F1-F10 stay on 機能 for now)
-    kp.appendChild(line(['TAB', '↑', '↓', '←', '→', 'CLR', ['BREAK', 'BREAK', 1.4]]));
+    //   DEL between CLR and BREAK, TAB moved to the bottom row).  F (2026-12-02, the author): the digits' row becomes
+    //   F1-F10 until one of them is pressed, each with what it types small (the 2K BASICs' DEF KEY texts)
+    kp.appendChild(line([['Fn', 'F'], '↑', '↓', '←', '→', 'CLR', 'DEL', ['BREAK', 'BREAK', 1.4]]));
+    const fl = line(['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10']); fl.classList.add('frow'); fl.style.display = 'none';
+    fl.querySelectorAll('.k').forEach(k => { k.classList.add('two'); const sm = document.createElement('small'); sm.className = 'kn fk'; sm.textContent = '\u00a0'; k.appendChild(sm); });
+    kp.appendChild(fl);
     kanaLabels = true;
-    kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']));
+    const dl = line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']); dl.classList.add('drow'); kp.appendChild(dl);
     kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
     kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';']));
     kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']));
     kp.appendChild(line(['-', '^', '\\', '@', '[', ':', ']', '?']));
     kanaLabels = false;
-    kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5], 'DEL']));
+    kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', 'TAB', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
     box.appendChild(kp);
     // the F keys, TAB, SFT LOCK, CLR, BREAK, the arrows and the ten-key
     const fp = document.createElement('div'); fp.className = 'pane'; panes.fn = fp;
