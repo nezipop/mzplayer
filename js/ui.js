@@ -718,7 +718,12 @@
         const w = kind === 'cas' ? Tape.casToWAV(bytes) : bytes, m = Tape.parseWAV(w);
         if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m });
         else if (kind === 'cas' && Tape.wavPulses(w)) tapes.push({ name: f.name, bytes: w });
-        else await ask(f.name + ': 録音からテープの中身を読み取れませんでした。', [{ label: 'OK', value: 1 }]);
+        else {   // say why: not a WAV, a kind of WAV not read, or no tape signal found in it
+          const info = Tape.wavInfo(w);
+          await ask(f.name + (!info ? ': WAV の形になっていませんでした。'
+            : !Tape.canReadWAV(w) ? ': この WAV の形式(' + info + ')は読めません。16 ビットなどの普通の WAV で書き出してください。'
+            : ': 録音からテープの中身を読み取れませんでした(' + info + ')。音が小さすぎたり、ゆがんでいたりするかもしれません。'), [{ label: 'OK', value: 1 }]);
+        }
       }
       else if (kind === 'sos') await setSos(f.name, bytes);
       else if (kind === 'obj') { const m = Tape.objToMZT(bytes, f.name); if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m }); else ask(f.name + ' は S-OS のファイル(.obj)の形になっていませんでした。', [{ label: 'OK', value: 1 }]); }
