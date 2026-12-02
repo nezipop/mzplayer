@@ -694,6 +694,17 @@
     const own = 'お手持ちの BASIC の MZT(MZ-2000 / MZ-2200 なら MZ-1Z001 など、MZ-80B なら SB-5510 など)を先に入れて起動し、Ready が出てから' +
       'このテープを入れて LOAD・RUN と打ってください。BASIC とこのテープを一度に選ぶと、1 本のテープとしてつながります(BASIC が先)。';
     const name = f.name.trim();
+    // 2K BASIC 80B (SB-5520's statements, 2026-12-02): SB-5520's programs start at 515Ch; on the MZ-80B a tape with
+    //   another address (tools give 0 or 8021h) is taken as the MZ-80B's too, unless it is MZ-1Z001's / MZ-1Z002's
+    const for80b = !!window.MZBASIC2KB && (f.load === 0x515C || (set.model === 'mz80b' && f.load !== 0x545C && f.load !== 0x655C));
+    if (for80b) {
+      const r = await ask('「' + name + '」は MZ-80B の BASIC(SB-5520 など)のプログラムのようです。' +
+        'プレイヤーに付いている 2K BASIC 80B(SB-5520 と同じように動く BASIC)で動かしますか?\n\n' +
+        '2K BASIC 80B を起動して、LOAD と RUN をプレイヤーが打ちます。' + (set.model !== 'mz80b' ? 'MZ-80B に切り替えます。' : '') +
+        '\n\nお手持ちの BASIC で動かすときは「やめる」を押して、BASIC の MZT で起動してから LOAD・RUN と打ってください。', [{ label: '2K BASIC 80B で動かす', value: 1 }]);
+      if (r.value) basic2kStart(name, '80b');
+      return;
+    }
     if ((f.load !== 0x545C && f.load !== 0x655C) || !window.MZBASIC2K) {
       ask('「' + name + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' + own, [{ label: 'OK', value: 1 }]);
       return;
@@ -706,9 +717,10 @@
       '\n\nお手持ちの BASIC で動かすときは「やめる」を押して、BASIC の MZT で起動してから LOAD・RUN と打ってください。', [{ label: (color ? '2K COLOR BASIC' : '2K BASIC') + ' で動かす', value: 1 }]);
     if (r.value) basic2kStart(name, color);
   }
-  function basic2kStart(name, color) {
-    const B = color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;
-    if (set.model === 'mz80b') { set.model = 'mz2000'; $('model').value = set.model; saveSet(); }
+  function basic2kStart(name, color) {   // color: true = 2K COLOR BASIC, '80b' = 2K BASIC 80B (on the MZ-80B)
+    const B = color === '80b' ? window.MZBASIC2KB : color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;
+    if (color === '80b') { if (set.model !== 'mz80b') { set.model = 'mz80b'; $('model').value = set.model; saveSet(); } }
+    else if (set.model === 'mz80b') { set.model = 'mz2000'; $('model').value = set.model; saveSet(); }
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
     mz.runFile(B.name, B.bytes(), B.load, B.exec, 'basic2k'); draw();
@@ -726,6 +738,8 @@
   $('b2kcBoot').addEventListener('click', () => basic2kStart(null, true));
   $('b2kBoot2').addEventListener('click', () => basic2kStart(null, false));   // (the same in the card of the demos: 2026-12-02)
   $('b2kcBoot2').addEventListener('click', () => basic2kStart(null, true));
+  $('b2kbBoot').addEventListener('click', () => basic2kStart(null, '80b'));
+  $('b2kbBoot2').addEventListener('click', () => basic2kStart(null, '80b'));
   // ---- SHEATH (S-OS 互換, sheath.js; 2026-11-30): a tape for S-OS "SWORD" (MZ.isSOS) -----------------------
   //   Started as it is it would run without S-OS and go wrong, so ask whenever the tape would be started next (not
   //   while a program runs, nor in SHEATH, whose monitor reads it with L).  [SHEATH で起動]: power on, then SHEATH
