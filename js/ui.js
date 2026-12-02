@@ -82,15 +82,18 @@
   }
   // scan lines (2026-12-02, asked for by a player; the author chose なし / 弱 / 強): the lower half of each MZ line is
   //   darkened in the enlarged picture, before it is shrunk to the screen.  Not when an MZ line has fewer than 2 of the
-  //   screen's dots (the stripes would blur into bands); the saved PNG has none (it is made from src)
+  //   screen's dots (the stripes would blur into bands).  The saved PNG has them too, when set (a player's report:
+//   2026-12-02): there an MZ line is always 2 dots or more
   const SCAN_DARK = { weak: 0.3, strong: 0.6 };
   const scanOn = () => SCAN_DARK[set.scan] && canvas.height / 200 >= 2;
+  // the lower half of each of the 200 MZ lines darkened, on a picture w x h (h = 400 x k)
+  function scanLines(c2, w, h) {
+    const k = h / 400; c2.fillStyle = 'rgba(0,0,0,' + SCAN_DARK[set.scan] + ')';
+    for (let y = 0; y < 200; y++) c2.fillRect(0, (2 * y + 1) * k, w, k);
+  }
   function present() {
     bctx.imageSmoothingEnabled = false; bctx.drawImage(src, 0, 0, big.width, big.height);
-    if (scanOn()) {
-      const k = big.height / 400; bctx.fillStyle = 'rgba(0,0,0,' + SCAN_DARK[set.scan] + ')';
-      for (let y = 0; y < 200; y++) bctx.fillRect(0, (2 * y + 1) * k, big.width, k);
-    }
+    if (scanOn()) scanLines(bctx, big.width, big.height);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(big, 0, 0, canvas.width, canvas.height);
   }
@@ -1264,14 +1267,20 @@
   const toBytes = c => new Promise(res => c.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/png'));
 
   // ---- the screen as a PNG: 640 x 400 with square dots; with 4:3 dots 1280 x 960 (the 640 x 400 picture doubled
-  //      without blurring, then 800 -> 960 lines) ----
+  //      without blurring, then 800 -> 960 lines).  走査線 as set (darkened before the 800 -> 960) ----
   $('shot').addEventListener('click', async () => {
     if (!mz) return;
     draw();
     let c = src;
+    const scan = !!SCAN_DARK[set.scan];
+    if (set.dots && scan) {
+      c = document.createElement('canvas'); c.width = 640; c.height = 400;
+      const cc = c.getContext('2d'); cc.drawImage(src, 0, 0); scanLines(cc, 640, 400);
+    }
     if (!set.dots) {
       const a = document.createElement('canvas'); a.width = 1280; a.height = 800;
       const ac = a.getContext('2d'); ac.imageSmoothingEnabled = false; ac.drawImage(src, 0, 0, 1280, 800);
+      if (scan) scanLines(ac, 1280, 800);
       c = document.createElement('canvas'); c.width = 1280; c.height = 960;
       const cc = c.getContext('2d'); cc.imageSmoothingEnabled = true; cc.imageSmoothingQuality = 'high'; cc.drawImage(a, 0, 0, 1280, 960);
     }
