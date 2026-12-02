@@ -52,6 +52,7 @@
     if (!st) setPaused(false);
     greenSince = -1; greenCheckAt = 0; greenClosed = false; if (greenNote) greenNote.hidden = true;
     auto = null; if ($('autoNote')) $('autoNote').hidden = true;
+    setOskMode('');
     build(st, ipl); keysReset(); osk.clear(); syncKeys(); draw(); showDrives(); showTape();
     running = true; last = performance.now();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
@@ -69,6 +70,18 @@
       }
       pending.clear(); saveSession(); showDrives();
     }, 800);
+  }
+
+  // the machine (2026-12-02, the author: the MZ-80B's own monitor is green, so choosing the MZ-80B makes it green; going
+  //   back to the MZ-2000 / 2200 brings back the monitor chosen before, unless it was changed while on the MZ-80B)
+  function setModel(m) {
+    if (m === set.model) return;
+    const was = set.model;
+    set.model = m; $('model').value = m;
+    if (m === 'mz80b' && was !== 'mz80b') { set.monBefore80b = set.monitor; set.monitor = 'green'; }
+    else if (was === 'mz80b' && m !== 'mz80b' && set.monBefore80b) { set.monitor = set.monBefore80b; delete set.monBefore80b; }
+    $('monitor').value = set.monitor;
+    saveSet(); if (mz) draw();
   }
 
   // ---- the screen ----
@@ -103,6 +116,23 @@
     mz.render400(out32, font(), set.monitor);
     sctx.putImageData(img, 0, 0); present(); mz.dirty = false;
   }
+  // the screen's height in the window (2026-12-02, the author: on a notebook the screen filled the window): --reserve =
+  //   what is above it (the header) and below it up to the button row (ステート and the bar), so that all of them fit
+  function reserveScreen() {
+    const osk = $('osk').classList.contains('show');
+    document.body.classList.toggle('oskOn', osk);
+    if (osk) return;
+    // a phone or tablet (no mouse): only the screen itself kept in the window (it is small there already)
+    if (!matchMedia('(pointer: fine)').matches) { document.documentElement.style.setProperty('--reserve', '0px'); return; }
+    const wrap = $('screenWrap').getBoundingClientRect(), bar = $('pause').closest('.bar').getBoundingClientRect();
+    const st = $('foldState'), open = st.open ? st.getBoundingClientRect().height - st.querySelector('summary').getBoundingClientRect().height : 0;
+    const top = wrap.top + window.scrollY, below = bar.bottom - wrap.bottom - open;   // (ステート opened: as if folded)
+    document.documentElement.style.setProperty('--reserve', Math.ceil(top + below + 10) + 'px');
+  }
+  reserveScreen();
+  window.addEventListener('resize', reserveScreen);
+  if (window.ResizeObserver) new ResizeObserver(reserveScreen).observe(document.querySelector('header'));
+  new MutationObserver(reserveScreen).observe($('osk'), { attributes: true, attributeFilter: ['class'] });
   if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
   window.addEventListener('resize', fit);
 
@@ -233,7 +263,11 @@
       for (const e of keysDown.values()) if ((e.c || e.q) && (e !== owner || owner.seen === null)) { pending = true; break; }
     }
     keyPending = pending;
+    // カナ / GRPH / SFT LOCK / CR as the MZ sees them pressed: the screen keyboard's labels (setOskMode)
+    const mk = (mz.keys[11] & 0x0b) | ((mz.keys[3] & 4) << 2), rise = mk & ~modeKeys; modeKeys = mk;
+    if (rise) { let m = oskMode; if (rise & 8) m = m === 'kana' ? '' : 'kana'; if (rise & 1) m = m === 'grph' ? '' : 'grph'; if (rise & 0x12) m = ''; setOskMode(m); }
   }
+  let modeKeys = 0;
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
   //   Each press of a key in the line is its own entry (the same PC key typed again while the first is still waiting:
   //   '7' then '&', '"' then ''' were taken as one press and the second character was lost); keyup lets go the newest.
@@ -285,7 +319,11 @@
   //   one "キー全部" face of up to 13 keys a row): the letters, digits and symbols, and the F keys, TAB, SFT LOCK, CLR,
   //   BREAK, arrows and the ten-key.  SHIFT stays down until the next key is let go.  カナ and GRPH are taps (TAP_HOLD,
   //   as the PC's カタカナひらがな): the MZ software keeps their on / off itself, so a button lit "on" was a lie.
-  //   Each letter key shows its kana small (OSK_KANA, what MZ-1Z001 makes in カナ: the letters only, no ROM inside).
+  //   Each character key shows what SHIFT makes with it small (OSK_SHIFTED; 2026-12-02, the author: before, its kana).
+  //   After カナ is pressed (on the screen or on the PC), the keys show the kana big and the small kana SHIFT makes
+  //   (OSK_KANA / OSK_KANA_S, what MZ-1Z001 makes in カナ: the letters only, no ROM inside), until カナ again, GRPH,
+  //   SFT LOCK or CR (as the BASIC's own rules; oskMode, followed in syncKeys from the keys the MZ sees).  After GRPH, the
+  //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S)
   const nameToRB = {};
   KEYS.NAMES.forEach((r, row) => r.forEach((n, bit) => { if (n && !(n in nameToRB)) nameToRB[n] = row * 8 + bit; }));
   const STICKY = { SHIFT: 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
@@ -294,13 +332,56 @@
     A: 'チ', S: 'ト', D: 'シ', F: 'ハ', G: 'キ', H: 'ク', J: 'マ', K: 'ノ', L: 'リ', ';': 'レ',
     Z: 'ツ', X: 'サ', C: 'ソ', V: 'ヒ', B: 'コ', N: 'ミ', M: 'モ', ',': 'ネ', '.': 'ル', '/': 'メ',
     '-': 'ホ', '^': 'ヘ', '\\': 'ヲ', '@': '゛', '[': '゜', ':': 'ケ', ']': 'ム', '?': 'ロ' };
+  const OSK_KANA_S = { E: 'ィ', Z: 'ッ', '.': '。', '0': 'ヲ', '3': 'ァ', '4': 'ゥ', '5': 'ェ', '6': 'ォ', '7': 'ャ', '8': 'ュ', '9': 'ョ', '[': '「', ']': '」' };
+  const OSK_SHIFTED = {};   // key name -> the character SHIFT makes (the letters: small letters)
+  for (const c in KEYS.CHAR) { const [r, bit, sh] = KEYS.CHAR[c]; if (sh) OSK_SHIFTED[KEYS.NAMES[r][bit]] = c; }
+  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') OSK_SHIFTED[c] = c.toLowerCase();
+  // GRPH (2026-12-02, the author): the graphic character each key makes, and with SHIFT (MZ-1Z001 typed on the player:
+  //   basic2k/tools/kmodes.json), drawn from the font in use (the player's own, or the font ROM loaded); none: blank
+  const OSK_GRPH = {"/":131,"A":152,"B":136,"C":134,"D":154,"E":158,"F":155,"G":153,"H":128,"I":137,"J":144,"K":141,"L":143,"M":145,"N":148,"O":140,"P":139,"Q":151,"R":159,"S":150,"T":156,"U":138,"V":135,"W":149,"X":133,"Y":157,"Z":142,"?":129,",":255};
+  const OSK_GRPH_S = {"0":240,"1":241,"2":242,"3":243,"4":244,"5":245,"6":246,"7":247,"8":248,"9":249,"A":225,"B":226,"C":227,"D":228,"E":229,"F":230,"G":231,"H":232,"I":233,"J":234,"K":235,"L":236,"M":237,"N":238,"O":239,"P":250,"Q":251,"R":252,"S":253,"T":254,"U":146,"V":160,"W":164,"X":165,"Y":176,"Z":224};
+  let glyphCache = {}, glyphFont = null;
+  function glyph(code) {   // -> a data URL of the character (white on clear)
+    const f = font();
+    if (glyphFont !== (f.rom || f.f16)) { glyphCache = {}; glyphFont = f.rom || f.f16; }
+    if (glyphCache[code]) return glyphCache[code];
+    const n = f.rom ? 8 : 16, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d'), im = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) {
+      const bits = f.rom ? f.rom[code * 8 + y] : f.f16[code * 16 + y];
+      for (let x = 0; x < n; x++) if (bits & (1 << (n - 1 - x))) { const o = (y * n + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = 235; im.data[o + 3] = 255; }
+    }
+    g.putImageData(im, 0, 0);
+    return (glyphCache[code] = c.toDataURL());
+  }
+  let oskMode = '';   // '' / 'kana' / 'grph'
+  function chLabel(b) {
+    const n = b.dataset.n, kana = oskMode === 'kana' && OSK_KANA[n];
+    const sm = document.createElement('small'); sm.className = 'kn';
+    if (oskMode === 'grph') {
+      b.textContent = '';
+      const big = document.createElement('span'); big.className = 'gl';
+      if (OSK_GRPH[n] !== undefined) { const i = document.createElement('img'); i.src = glyph(OSK_GRPH[n]); i.alt = ''; big.appendChild(i); } else big.textContent = '\u00a0';
+      b.appendChild(big);
+      if (OSK_GRPH_S[n] !== undefined) { const i = document.createElement('img'); i.src = glyph(OSK_GRPH_S[n]); i.alt = ''; sm.appendChild(i); } else sm.textContent = '\u00a0';
+      b.appendChild(sm); return;
+    }
+    b.textContent = kana ? OSK_KANA[n] : n;
+    sm.textContent = (kana ? OSK_KANA_S[n] : OSK_SHIFTED[n]) || '\u00a0'; b.appendChild(sm);
+  }
+  function setOskMode(m) {
+    if (m === oskMode) return;
+    oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph');
+    $('osk').querySelectorAll('.k.ch').forEach(chLabel);
+  }
   const sticky = new Set();
   const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
   //   plain: the "ゲーム" face's buttons are held while touched, SHIFT / カナ / GRPH too (a game reads them held)
   function keyEl(n, label, grow, plain) {
     const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
     if (grow) b.style.flexGrow = grow;
-    if (kanaLabels && OSK_KANA[n]) { const s = document.createElement('small'); s.className = 'kn'; s.textContent = OSK_KANA[n]; b.appendChild(s); b.classList.add('two'); }
+    b.dataset.n = n;
+    if (kanaLabels) { b.classList.add('two', 'ch'); chLabel(b); }
     b.addEventListener('pointerdown', e => {
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
       if (STICKY[n] && !plain) { const on = !sticky.has(n); if (on) sticky.add(n); else sticky.delete(n); b.classList.toggle('on', on); press(n, on); return; }
@@ -386,7 +467,7 @@
     document.body.appendChild(box);
   }
 
-  let kanaLabels = false;   // keyEl adds the small kana while this is on
+  let kanaLabels = false;   // keyEl makes character keys (chLabel) while this is on
   function line(keys) { const d = document.createElement('div'); d.className = 'line'; for (const k of keys) d.appendChild(Array.isArray(k) ? keyEl(k[0], k[1], k[2]) : keyEl(k)); return d; }
   function buildOsk() {
     const box = $('osk'); box.innerHTML = '';
@@ -626,7 +707,7 @@
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
       if (kind === 'state') { await loadState(bytes); continue; }
       if (kind === 'mze') {   // EmuZ-2000 TF-Edition's state: MZ-2000 / MZ-2200 only
-        if (set.model === 'mz80b') { set.model = 'mz2200'; $('model').value = set.model; saveSet(); }
+        if (set.model === 'mz80b') setModel('mz2200');
         const nm = f.name.replace(/\.\w+$/, '');
         start(() => { mz.loadMze(bytes); mz.bootName = nm; });
         continue;
@@ -722,8 +803,8 @@
   }
   function basic2kStart(name, color) {   // color: true = 2K COLOR BASIC, '80b' = 2K BASIC 80B (on the MZ-80B)
     const B = color === '80b' ? window.MZBASIC2KB : color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;
-    if (color === '80b') { if (set.model !== 'mz80b') { set.model = 'mz80b'; $('model').value = set.model; saveSet(); } }
-    else if (set.model === 'mz80b') { set.model = 'mz2000'; $('model').value = set.model; saveSet(); }
+    if (color === '80b') setModel('mz80b');
+    else if (set.model === 'mz80b') setModel('mz2000');
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
     mz.runFile(B.name, B.bytes(), B.load, B.exec, 'basic2k'); draw();
@@ -862,7 +943,7 @@
     const r = await ask('「' + name + '」をテープに入れました。テープから起動しますか?\n\n' + why.map(w => '・' + w).join('\n') +
       '\n\n「やめる」を押すと、テープを入れただけにします。', [{ label: 'テープから起動する', value: 1 }]);
     if (!r.value) return;
-    if (other) { set.model = other; $('model').value = set.model; saveSet(); }
+    if (other) setModel(other);
     forceC = 2 * window.MZ.CPU_HZ;   // the T of the new machine, which starts at 0
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
@@ -1050,8 +1131,8 @@
   $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);
-  $('model').addEventListener('change', e => { set.model = e.target.value; saveSet(); if (running) powerOn(); });
-  $('monitor').addEventListener('change', e => { set.monitor = e.target.value; saveSet(); draw(); });
+  $('model').addEventListener('change', e => { setModel(e.target.value); if (running) powerOn(); });
+  $('monitor').addEventListener('change', e => { set.monitor = e.target.value; delete set.monBefore80b; saveSet(); draw(); });
   $('arrowNum').addEventListener('change', e => { set.arrowNum = e.target.checked; saveSet(); syncKeys(); const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); });
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
   $('romAutoTape').checked = set.romAutoTape;
@@ -1216,7 +1297,7 @@
     try {
       const r = await fetch(b.dataset.demo); if (!r.ok) throw new Error(r.status);
       const bytes = new Uint8Array(await r.arrayBuffer());
-      if (set.model !== b.dataset.model) { set.model = b.dataset.model; $('model').value = set.model; saveSet(); }
+      if (set.model !== b.dataset.model) setModel(b.dataset.model);
       for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
       media.tape = []; if (mz) mz.tape.eject(); showTape();
       await insertDisk(0, b.dataset.name, bytes, true);
@@ -1336,7 +1417,7 @@
         if (mine && window.MZState.hash(mine) === st.meta.ipl) ipl = mine;
         else ask('このステートは IPL ROM を使っていましたが、同じ ROM が読み込まれていません。続きはそのまま動きますが、IPL リセットや電源を入れ直したときはプレイヤーの IPL で起動します。', [{ label: 'OK', value: 1 }]);
       }
-      if (set.model !== st.meta.model) { set.model = st.meta.model; $('model').value = set.model; saveSet(); }
+      if (set.model !== st.meta.model) setModel(st.meta.model);
       // the drives and the tape as the page shows them
       const ex = st.extra || {}, fd = st.s.fdc.disks;
       for (let i = 0; i < 4; i++) {
