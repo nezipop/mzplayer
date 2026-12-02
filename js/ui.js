@@ -279,7 +279,25 @@
     keysDown.set(entry.c || entry.q ? code + '#' + (++keySeq) : code, Object.assign(entry, { code, down: true, seen: null }));
     syncKeys();
   }
+  //   A keyup the browser never sends (Cmd held on a Mac: no keyup for the other keys; Alt-Tab or an Alt / menu focus: the
+  //   keyup goes to another window; an IME eating a key) left a key down for good.  Every key event now carries the
+  //   modifiers as they are: SHIFT / GRPH (Alt) shown down on the MZ but up on the event are let go, and with Cmd (Meta) held
+  //   every key is let go (the MZ does not use it).  Also when the page is hidden or the context menu opens.
+  function releaseStale(e) {
+    const meta = e.metaKey, alt = e.altKey || (e.getModifierState && e.getModifierState('AltGraph'));
+    let any = false;
+    for (const x of keysDown.values()) {
+      if (!x.down || x.tap || x.code === e.code) continue;   // (a key's own keyup is dealt with below)
+      if (meta || (!e.shiftKey && (x.code === 'ShiftLeft' || x.code === 'ShiftRight')) || (!alt && (x.code === 'AltLeft' || x.code === 'AltRight'))) { x.down = false; any = true; }
+    }
+    if (any) syncKeys();
+  }
+  const releaseAll = () => { for (const x of keysDown.values()) x.down = false; syncKeys(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  window.addEventListener('pagehide', releaseAll);
+  window.addEventListener('contextmenu', releaseAll);
   window.addEventListener('keydown', e => {
+    if (e.isTrusted) releaseStale(e);
     // the player's own keys: Ctrl+Shift+P pause, Ctrl+Shift+S / L quick state save / load (not sent to the MZ)
     if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && /^Key[PSL]$/.test(e.code) && $('dlg').hidden) {
       e.preventDefault(); e.stopPropagation();
@@ -306,6 +324,7 @@
     keyDown(e.code, line ? { k, q: true } : { k });
   });
   window.addEventListener('keyup', e => {
+    if (e.isTrusted) releaseStale(e);
     let k = null; for (const x of keysDown.values()) if (x.code === e.code && x.down) k = x;   // the newest press of it
     if (!k) return;
     k.down = false;
