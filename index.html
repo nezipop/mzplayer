@@ -60,6 +60,19 @@
   .srow .acts button { padding: 4px 8px; font-size: 13px; }
   @media (max-width: 600px) { .srow { grid-template-columns: 96px 1fr; } .srow .acts { grid-column: 1 / -1; justify-content: flex-start; } }
   button:disabled { opacity: .45; cursor: default; }
+  /* the sound button is a speaker picture; the volume number sits right of the slider */
+  /* narrow screens (phones): speed / save picture / machine / monitor go behind the … button (2026-12-03, the user's choice A) */
+  .moreBtn { display: none; min-width: 44px; }
+  @media (max-width: 600px) {
+    .moreBtn { display: inline-block; }
+    .bar.main:not(.moreOpen) .moreItem { display: none; }
+  }
+  button.iconBtn { width: 40px; padding: 6px 0; display: inline-flex; align-items: center; justify-content: center; }
+  button.iconBtn svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  button.iconBtn svg .body { fill: currentColor; stroke: none; }
+  .volNum { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; }
+  .grp.muted #vol, .grp.muted .volNum { opacity: .4; }
+  summary .sumNote#qNote { flex: 1 1 auto; min-width: 0; }
   .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #20252c; }
   .row:first-of-type { border-top: 0; }
   .row.rom { grid-template-columns: 118px 1fr auto; }
@@ -160,7 +173,7 @@
   </div>
   <div id="osk"></div>
   <details class="card fold" id="foldState">
-    <summary><h2>ステート</h2><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
+    <summary><h2>ステート</h2><span class="sumNote" id="qNote"></span><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
     <div id="states"></div>
     <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
     <div class="note">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
@@ -171,8 +184,8 @@
   <div class="bar main">
     <!-- grouped: running / files / sound / screen keyboard / machine; the resets last and apart (they ask first) -->
     <div class="grp">
-      <button id="pause" title="一時停止 / 再開(Ctrl+Shift+P)">一時停止</button>
-      <select id="speed" title="速さ(どの速さでも音の高さはそのまま)">
+      <button id="pause" title="MZ を止める / 再開する(Ctrl+Shift+P)">一時停止</button>
+      <select id="speed" class="moreItem" title="速さ(どの速さでも音の高さはそのまま)">
         <option value="1" selected>速さ ×1</option>
         <option value="2">×2</option>
         <option value="4">×4</option>
@@ -182,16 +195,17 @@
     </div>
     <div class="grp">
       <label class="btn" title="テープ・ディスクのファイルを開く(窓へドラッグしても読めます)">ファイルを開く<input id="file" type="file" multiple hidden></label>
-      <button id="shot" title="MZ の画面だけを PNG で保存">画面を保存</button>
+      <button id="shot" class="moreItem" title="MZ の画面だけを PNG の画像で保存(ゲームの途中の保存は「ステート」)">画面を画像で保存</button>
     </div>
     <div class="grp">
-      <button id="sound">音 あり</button>
-      <input id="vol" type="range" min="0" max="100" value="50" title="音量" style="width:90px">
+      <button id="sound" class="iconBtn" title="音の入 / 切" aria-label="音の入 / 切"></button>
+      <input id="vol" type="range" min="0" max="100" value="50" title="音量" aria-label="音量" style="width:90px">
+      <span id="volNum" class="volNum" aria-hidden="true">50</span>
     </div>
     <div class="grp">
       <button id="oskBtn" title="画面のキーボード(スマホ用)">キーボード</button>
     </div>
-    <div class="grp">
+    <div class="grp moreItem">
       <label class="sel"><span>機種</span>
         <select id="model" title="機種(変えると電源を入れ直します)">
           <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
@@ -199,6 +213,7 @@
       <label class="sel"><span>モニタ</span>
         <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select></label>
     </div>
+    <button id="moreBtn" class="moreBtn" aria-expanded="false" title="ほかの操作(速さ・画面を画像で保存・機種・モニタ)">…</button>
     <button id="resetBtn" class="danger" title="IPL リセット / 電源を入れ直す / 全部排出して電源を入れ直す(押すと、選ぶ窓が出ます)">リセット…</button>
   </div>
 
@@ -287,7 +302,7 @@
     <ol class="note" style="padding-left:1.4em">
       <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
         ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、EmuZ-2000 TF-Edition のステート = MZE(保存したときの続きから。機種は MZ-2200 になります)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
-      <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには「音 あり」のボタン)。ディスクがあればディスクから、無ければテープから起動します。</li>
+      <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには、音量の左のスピーカーのボタン)。ディスクがあればディスクから、無ければテープから起動します。狭い画面(スマホ)では、速さ・画面を画像で保存・機種・モニタは<b>…</b>のボタンの中に入っています。</li>
       <li><b>BASIC が要るソフト</b>: MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムのテープを開くと、「2K BASIC で動かしますか?」と聞きます。<b>2K BASIC</b> は、MZ-1Z001 と同じように動くように、このプレイヤーのために書いた BASIC です。押すと 2K BASIC を起動して、<code>LOAD</code>・<code>RUN</code> をプレイヤーが打ちます(BASIC のあとに機械語が続くテープもそのまま)。MZ-1Z002(カラーの BASIC)のプログラム(COLOR・CCOLOR・BOX・PAINT・CIRCLE を使うもの)は、<b>2K COLOR BASIC</b> で動かします。MZ-80B の BASIC(SB-5520)のプログラムは、<b>2K BASIC 80B</b> で動かします(MZ-80B に切り替えます)。「すぐに試せるもの」の BASIC の段(または ROM の欄の「BASIC」の「起動」「COLOR で起動」「80B で起動」)で、BASIC だけを起動することもできます。モニタのコマンド(<code>MON</code>)は、まだ使えません。お手持ちの BASIC で動かすときは、BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
@@ -297,7 +312,7 @@
       <li><b>S-OS「SWORD」用のソフト</b>は、<b>SHEATH(S-OS 互換)</b>で動きます。S-OS 用のテープ(MZT)や、S-OS のソフトを集めたサイト「THE SENTINEL」の .obj を開くと「SHEATH で起動しますか?」と聞きます。<span class="realSos" hidden>ROM の欄の「S-OS」に S-OS SWORD の MZT(SWORD2000.mzt / SWORD80B.mzt)とモニタの元になる BASIC(MZ-1Z001 / SB-5520)の MZT を読み込んでおくか、ドライブ 1 に S-OS の起動ディスクを入れておくと、「本物の S-OS で起動」も選べ、読み込みの命令をプレイヤーが代わりに打ちます。</span>S-OS 本体は要りません(プレイヤーが S-OS の働きをまねます)。S-OS のディスク(D88、X1 の S-OS のディスクの .2D も)を開くと「SHEATH で開きますか?」と聞き、ドライブ 1〜4 を A:〜D: として読み書きします。プログラムが終わると SHEATH のモニタ(#)になり、<code>DIR</code>(一覧)・<code>L 名前</code>(読む)・<code>J 8000</code>(その番地から始める)・<code>S 名前:始め:終わり:実行</code>(書く)・<code>K 名前</code>(消す)・<code>N 古い名前:新しい名前</code>・<code>DV A</code> / <code>DV T</code>(ディスク / テープに切り替え)・<code>?</code>(一覧)が使えます。S-OS の中を直接呼ぶソフト(E-MATE など)は動きません。</li>
       <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。IPL ROM は MZ-2000 / MZ-2200 用と MZ-80B 用を別々に持ち、選んでいる機種のものを使います(読み込むと中身を見て正しい方に入ります)。</li>
       <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
-      <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を保存</b>で MZ の画面だけを PNG にできます。</li>
+      <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を画像で保存</b>で MZ の画面だけを PNG にできます(ゲームの途中をそのまま残すのは、下の「ステート」です)。</li>
       <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(欄の見出しにクイックの保存・読み込み。▶ で開くとスロット 3 つ。Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
       <li><b>PC のキーボード</b>は MZ のキーに対応させて送ります(対応は設定の「キーの対応」)。設定の「PC のキーボード」で、<b>日本語配列</b>(キーの位置のまま)か<b>英語配列</b>(数字・記号は打った字が MZ で出るように)を選べます。矢印キーをテンキーとして送る設定もあります(テンキーで動くゲームが多いため)。</li>
       <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「文字」= TAB・矢印・CLR・BREAK と英数字・記号(キーの下の小さい字は SHIFT で出る字)、「機能」= F1〜F10・TAB・SFT LOCK・CLR・BREAK・矢印・テンキー。テンキーの ENT は CR)。「文字」の面の SHIFT は次のキーを離すまで入ったまま(「ゲーム」の面のボタンは、どれも押している間だけ)。「文字」の面のカナ・GRPH は押すたびにオン・オフが切り替わります(どちらになっているかは MZ のソフトが覚えています)。カナ・GRPH を押すと、キーの字がカナ・グラフィック文字に変わります(小さい字は SHIFT といっしょのとき)。もう一度同じキー、ほかのモードのキー、SFT LOCK、CR でふだんの字に戻ります(BASIC の決まりと同じ。ゲームの中では合わないことがあります)。</li>
@@ -309,18 +324,18 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612030054"></script>
-<script src="js/fdc.js?v=202612030054"></script>
-<script src="js/pit8253.js?v=202612030054"></script>
-<script src="js/tape.js?v=202612030054"></script>
-<script src="js/mz.js?v=202612030054"></script>
-<script src="js/sheath.js?v=202612030054"></script>
-<script src="js/basic2k.js?v=202612030054"></script>
-<script src="js/audio.js?v=202612030054"></script>
-<script src="js/font16.js?v=202612030054"></script>
-<script src="js/keymap.js?v=202612030054"></script>
-<script src="js/store.js?v=202612030054"></script>
-<script src="js/state.js?v=202612030054"></script>
-<script src="js/ui.js?v=202612030054"></script>
+<script src="js/z80.js?v=202612030424"></script>
+<script src="js/fdc.js?v=202612030424"></script>
+<script src="js/pit8253.js?v=202612030424"></script>
+<script src="js/tape.js?v=202612030424"></script>
+<script src="js/mz.js?v=202612030424"></script>
+<script src="js/sheath.js?v=202612030424"></script>
+<script src="js/basic2k.js?v=202612030424"></script>
+<script src="js/audio.js?v=202612030424"></script>
+<script src="js/font16.js?v=202612030424"></script>
+<script src="js/keymap.js?v=202612030424"></script>
+<script src="js/store.js?v=202612030424"></script>
+<script src="js/state.js?v=202612030424"></script>
+<script src="js/ui.js?v=202612030424"></script>
 </body>
 </html>
