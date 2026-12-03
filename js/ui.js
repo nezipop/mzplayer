@@ -600,7 +600,7 @@
     if (padEdit) {
       const bar = document.createElement('div'); bar.className = 'padbar';
       const sel = document.createElement('select');
-      sel.innerHTML = '<option value="">十字: 設定に従う</option><option value="a">十字: 矢印キー</option><option value="n">十字: テンキー</option>';
+      sel.innerHTML = '<option value="">十字: 全体に合わせる(いまは' + (set.arrowNum ? 'テンキー' : '矢印キー') + ')</option><option value="a">十字: 矢印キー</option><option value="n">十字: テンキー</option>';
       sel.value = prof.p.num === undefined ? '' : prof.p.num ? 'n' : 'a';
       sel.addEventListener('change', () => padSetOwn(c => { if (sel.value === '') delete c.num; else c.num = sel.value === 'n'; }));
       bar.appendChild(sel);
