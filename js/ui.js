@@ -1328,9 +1328,17 @@
     audio.setSpeed(speed); synced = false;   // the sound starts again from now
     last = performance.now();
   });
-  function soundLabel() { $('sound').textContent = set.sound ? '音 あり' : '音 なし'; $('sound').classList.toggle('on', set.sound); }
+  // the speaker picture: waves when the sound is on, a cross when it is off; the volume number follows the slider
+  const SPK_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+  const SPK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>';
+  function soundLabel() {
+    const b = $('sound'); b.innerHTML = set.sound ? SPK_ON : SPK_OFF; b.classList.toggle('on', set.sound);
+    b.title = set.sound ? '音 あり(押すと消します)' : '音 なし(押すと出します)'; b.setAttribute('aria-label', b.title);
+    b.closest('.grp').classList.toggle('muted', !set.sound);
+    $('volNum').textContent = Math.round(set.vol * 100);
+  }
   $('sound').addEventListener('click', () => { set.sound = !set.sound; saveSet(); if (set.sound) audio.start(); soundLabel(); });
-  $('vol').addEventListener('input', e => { set.vol = e.target.value / 100; audio.setVolume(set.vol); saveSet(); });
+  $('vol').addEventListener('input', e => { set.vol = e.target.value / 100; audio.setVolume(set.vol); saveSet(); $('volNum').textContent = e.target.value; });
   soundLabel();
   $('file').addEventListener('change', e => { openFiles([...e.target.files]); e.target.value = ''; });
   $('tapeIn').addEventListener('click', () => pick(fs => openFiles(fs, { kind: 'tape' })));
@@ -1458,13 +1466,19 @@
   }
   function togglePause() { if (mz && running) setPaused(!paused); }
   function showPause() {
-    const b = $('pause'); b.textContent = paused ? '再開 ▶' : '一時停止'; b.classList.toggle('pauseOn', paused);
+    const b = $('pause'); b.textContent = paused ? '再開' : '一時停止'; b.classList.toggle('pauseOn', paused);
     $('screenWrap').classList.toggle('paused', paused);
     $('pauseBadge').hidden = !paused;
     document.title = (paused ? '⏸ ' : '') + baseTitle;
     const k = $('osk').querySelector('.pausek'); if (k) { k.classList.toggle('pauseOn', paused); k.textContent = paused ? '▶' : '⏸'; }
   }
   $('pause').addEventListener('click', () => { togglePause(); canvas.focus(); });
+  // the … button (narrow screens only): shows / hides speed, save picture, machine and monitor
+  $('moreBtn').addEventListener('click', () => {
+    const bar = $('moreBtn').closest('.bar'), on = bar.classList.toggle('moreOpen');
+    $('moreBtn').classList.toggle('on', on); $('moreBtn').setAttribute('aria-expanded', String(on));
+    fit();
+  });
 
   // ---- names of saved files: ソフト名_年月日-時分秒 ----
   function softName() {
@@ -1519,7 +1533,8 @@
   }
   let busy = false;
   async function saveSlot(id) {
-    if (!mz || !running || busy) return;
+    if (busy) return;
+    if (!mz || !running) { flash('動いていないので保存できません(ゲームを始めてから)'); return; }
     busy = true;
     try {
       draw();
@@ -1587,7 +1602,11 @@
       rows.push(row);
     }
     box.innerHTML = ''; rows.forEach(x => box.appendChild(x));
-    $('qLoad').disabled = !(await Store.get('state:q'));
+    const q = await Store.get('state:q');
+    $('qLoad').disabled = !q;
+    // say why the button is grey (a tooltip does not show on a phone, and not on a disabled button)
+    $('qNote').textContent = q ? 'クイック保存: ' + when(q.time).slice(5, 16) : 'クイック保存はまだありません';
+    $('qLoad').title = q ? 'クイック保存を読み込む(Ctrl+Shift+L)' : 'まだクイック保存がありません。先に「クイック保存」を押してください';
   }
   $('stateFile').addEventListener('click', () => pick(fs => { if (fs[0]) readFile(fs[0]).then(loadState); }, '.mz2ks'));
   // a short note at the bottom of the window (not over the MZ's screen)
