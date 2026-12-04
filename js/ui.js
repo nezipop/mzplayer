@@ -91,15 +91,26 @@
   // the machine's picture (2026-12-04, the author's drawings in img/machine/): on the screen while the MZ has not been
   //   powered on yet (the click-to-start screen), changing with the machine chosen; gone once it runs (logos erased,
   //   2026-12-04).  A picture that does not load leaves the plain black screen.
+  //   Switching 機種 from the menu while running shows the new machine's picture over the screen for about 3 seconds
+  //   (the author, 2026-12-04); the machine runs underneath, and clicks and keys go through.
   const artMissing = {};
+  let artFlash = false, artTimer = 0;
   function showArt() {
     const a = $('machineArt'), wrap = $('screenWrap'), m = set.model;
-    const on = !mz && !artMissing[m];
+    const on = (!mz || artFlash) && !artMissing[m];
     if (on) {
       const url = 'img/machine/' + m + '.jpg';
       if (a.dataset.model !== m) { a.dataset.model = m; a.src = url; a.alt = $('model').selectedOptions[0].textContent + ' のイラスト'; }
     }
-    a.hidden = !on; wrap.classList.toggle('art', on);
+    a.hidden = !on; wrap.classList.toggle('art', on && !mz); a.classList.toggle('flash', on && !!mz);
+  }
+  function flashArt(ms) {
+    const a = $('machineArt');
+    clearTimeout(artTimer); a.classList.remove('fade'); artFlash = true; showArt();
+    artTimer = setTimeout(() => {
+      a.classList.add('fade');   // (0.5 s, index.html)
+      artTimer = setTimeout(() => { artFlash = false; a.classList.remove('fade'); showArt(); }, 500);
+    }, ms - 500);
   }
   $('machineArt').addEventListener('error', () => { artMissing[$('machineArt').dataset.model] = true; showArt(); });
 
@@ -1360,7 +1371,7 @@
     const had = media.drives.some(d => d) || media.tape.length > 0;
     setModel(e.target.value);
     if (had) { ejectAllMedia(); flash('機種を変えたので、ディスクとテープを外しました'); }
-    if (running) powerOn();
+    if (running) { powerOn(); flashArt(3000); }
   });
   $('monitor').addEventListener('change', e => { set.monitor = e.target.value; delete set.monBefore80b; saveSet(); draw(); });
   $('arrowNum').addEventListener('change', e => { set.arrowNum = e.target.checked; saveSet(); syncKeys(); const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); });
@@ -1567,18 +1578,6 @@
       for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
       media.tape = []; if (mz) mz.tape.eject(); showTape();
       await insertDisk(0, b.dataset.name, bytes, true);
-      if (running) powerOn(); else start();
-    } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
-  }));
-  // the demo tapes (the author's own game, in demo/): the tape goes in, the disks come out, and the machine starts from the tape
-  document.querySelectorAll('[data-demotape]').forEach(b => b.addEventListener('click', async () => {
-    try {
-      const r = await fetch(b.dataset.demotape); if (!r.ok) throw new Error(r.status);
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      if (set.model !== b.dataset.model) setModel(b.dataset.model);
-      if (b.dataset.monitor && set.monitor !== b.dataset.monitor) { set.monitor = b.dataset.monitor; delete set.monBefore80b; $('monitor').value = set.monitor; saveSet(); }
-      for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
-      insertTape([{ name: b.dataset.name, bytes }], false);
       if (running) powerOn(); else start();
     } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
   }));
