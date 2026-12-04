@@ -1581,6 +1581,18 @@
       if (running) powerOn(); else start();
     } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
   }));
+  // the demo tapes (the author's own game, in demo/): the tape goes in, the disks come out, and the machine starts from the tape
+  document.querySelectorAll('[data-demotape]').forEach(b => b.addEventListener('click', async () => {
+    try {
+      const r = await fetch(b.dataset.demotape); if (!r.ok) throw new Error(r.status);
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (set.model !== b.dataset.model) setModel(b.dataset.model);
+      if (b.dataset.monitor && set.monitor !== b.dataset.monitor) { set.monitor = b.dataset.monitor; delete set.monBefore80b; $('monitor').value = set.monitor; saveSet(); }
+      for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+      insertTape([{ name: b.dataset.name, bytes }], false);
+      if (running) powerOn(); else start();
+    } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
+  }));
   // drag and drop anywhere
   let dragN = 0;
   window.addEventListener('dragenter', e => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
