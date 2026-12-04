@@ -14,7 +14,7 @@
   // the pause button's pictures: two bars while running, a triangle while paused
   const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg>';
   const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M7 5v14l12-7z"/></svg>';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -900,6 +900,11 @@
     if (!quiet && i === 0 && mz && running) { /* a new boot disk: the user presses IPL reset or power */ }
     if (!quiet) sheathDiskNote(i, name);
   }
+  // all the disks and the tape out (the BASIC buttons use it, so that what a game left in the drives does not get in the way)
+  function ejectAllMedia() {
+    for (let i = 0; i < 4; i++) if (media.drives[i]) { media.drives[i] = null; if (mz) mz.fdc.eject(i); }
+    media.tape = []; if (mz) mz.tape.eject(); saveSession(); showDrives(); showTape();
+  }
   function ejectDisk(i) { media.drives[i] = null; if (mz) mz.fdc.eject(i); saveSession(); showDrives(); }
   function insertTape(list, append) {
     if (!append) media.tape = [];
@@ -956,6 +961,7 @@
     const B = color === '80b' ? window.MZBASIC2KB : color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;
     if (color === '80b') setModel('mz80b');
     else if (set.model === 'mz80b') setModel('mz2000');
+    if (!name) ejectAllMedia();   // started by its own button (not to load a program from the tape): a clean machine
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
     mz.runFile(B.name, B.bytes(), B.load, B.exec, 'basic2k'); draw();
@@ -1279,7 +1285,7 @@
   // ---- buttons ----
   $('model').value = set.model; $('monitor').value = set.monitor;
   $('kb').value = set.kb; $('kb').addEventListener('change', e => { set.kb = e.target.value; saveSet(); keysReset(); syncKeys(); keyTable(); });
-  $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
+  $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('ejectStart').checked = set.ejectOnStart; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);
   $('model').addEventListener('change', e => { setModel(e.target.value); if (running) powerOn(); });
@@ -1291,6 +1297,7 @@
   $('scan').value = set.scan;
   $('scan').addEventListener('change', e => { set.scan = e.target.value; saveSet(); present(); });
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
+  $('ejectStart').addEventListener('change', e => { set.ejectOnStart = e.target.checked; saveSet(); });
   $('crisp').addEventListener('change', e => { set.crisp = e.target.checked; saveSet(); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   // the size of the pad of the screen keyboard (the wheel, or the left / right buttons): 100-168 px, kept in this browser
@@ -1697,7 +1704,7 @@
     if (kdic) media.kdic = new Uint8Array(kdic.bytes);
     if (sr) media.sram = new Uint8Array(sr);
     const s = await Store.get('session');
-    if (s) {
+    if (s && !set.ejectOnStart) {   // (the setting 起動時にディスクとテープを外す: the drives start empty; the saved disk contents stay)
       for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
     }
