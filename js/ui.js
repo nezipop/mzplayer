@@ -56,7 +56,7 @@
     greenSince = -1; greenCheckAt = 0; greenClosed = false; if (greenNote) greenNote.hidden = true;
     auto = null; if ($('autoNote')) $('autoNote').hidden = true;
     setOskMode('');
-    build(st, ipl); keysReset(); osk.clear(); syncKeys(); draw(); showDrives(); showTape();
+    build(st, ipl); keysReset(); osk.clear(); syncKeys(); draw(); showDrives(); showTape(); showArt();
     running = true; last = performance.now();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
     canvas.focus();
@@ -85,7 +85,23 @@
     else if (was === 'mz80b' && m !== 'mz80b' && set.monBefore80b) { set.monitor = set.monBefore80b; delete set.monBefore80b; }
     $('monitor').value = set.monitor;
     saveSet(); if (mz) draw();
+    showArt();
   }
+
+  // the machine's picture (2026-12-04, the author's drawings in img/machine/): on the screen while the MZ has not been
+  //   powered on yet (the click-to-start screen), changing with the machine chosen; gone once it runs (logos erased,
+  //   2026-12-04).  A picture that does not load leaves the plain black screen.
+  const artMissing = {};
+  function showArt() {
+    const a = $('machineArt'), wrap = $('screenWrap'), m = set.model;
+    const on = !mz && !artMissing[m];
+    if (on) {
+      const url = 'img/machine/' + m + '.jpg';
+      if (a.dataset.model !== m) { a.dataset.model = m; a.src = url; a.alt = $('model').selectedOptions[0].textContent + ' のイラスト'; }
+    }
+    a.hidden = !on; wrap.classList.toggle('art', on);
+  }
+  $('machineArt').addEventListener('error', () => { artMissing[$('machineArt').dataset.model] = true; showArt(); });
 
   // ---- the screen ----
   // whole-number size (2026-12-04, a plan for PC / phone quality): when the picture's real (device) width is close above a
@@ -1332,7 +1348,7 @@
   }
 
   // ---- buttons ----
-  $('model').value = set.model; $('monitor').value = set.monitor;
+  $('model').value = set.model; $('monitor').value = set.monitor; showArt();
   $('kb').value = set.kb; $('kb').addEventListener('change', e => { set.kb = e.target.value; saveSet(); keysReset(); syncKeys(); keyTable(); });
   $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('ejectStart').checked = set.ejectOnStart; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
@@ -1721,6 +1737,7 @@
   function start(then) {
     if (running) { powerOn(); if (then) then(); return; }
     after = then || null;
+    showArt();
     showMsg('<div class="go"><b>▶ クリックで始める</b><span>(どのキーでも始まります)</span></div>');
   }
   function go(e) {
