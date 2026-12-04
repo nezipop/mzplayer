@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:,">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#0e1013">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MZ-2K">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>MZ-2K Player — MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</title>
 <meta name="description" content="MZ-2K Player: シャープ MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM は手持ちのものを読み込む形。BASIC(MZ-1Z001)のプログラムは付属の 2K BASIC でも動く。">
 <style>
@@ -173,6 +180,25 @@
     input[type=range] { min-height: 32px; }
     details > summary { min-height: 44px; display: flex; align-items: center; }
   }
+  /* a phone held sideways (2026-12-04): the screen takes the whole height; the screen keyboard / pad is laid over its lower
+     part (see-through) instead of pushing it off; a small keyboard button floats on the screen */
+  #landOsk { display: none; }
+  @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+    header { display: none; }
+    main { padding: 0 8px 24px; max-width: none; }
+    #screenWrap, #screenWrap.dots, body.oskOn #screenWrap { width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6px) * 4 / 3)); margin-top: 3px; }
+    #screenWrap.dots, body.oskOn #screenWrap.dots { width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6px) * 16 / 10)); }
+    #landOsk { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 6; right: calc(env(safe-area-inset-right) + 8px); top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; padding: 0; border-radius: 22px; opacity: .55; font-size: 20px; line-height: 1; }
+    #landOsk:active, body.oskOn #landOsk { opacity: .95; }
+    body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: 58dvh; overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 10px); background: none; pointer-events: none; }
+    body.oskOn #osk.show > * { pointer-events: auto; }
+    body.oskOn #osk.show .tabs { margin-bottom: 4px; }
+    body.oskOn #osk.show .tabs button { min-height: 40px; padding: 4px 12px; }
+    body.oskOn #osk.show .k { height: 42px; margin: 1px; }
+    #osk .k { background: rgba(34,40,50,.72); }
+    #osk .tabs button { background: rgba(34,40,50,.8); }
+    #osk .k.on { background: rgba(47,125,79,.9); }
+  }
 </style>
 </head>
 <body>
@@ -188,6 +214,7 @@
     <div id="greenNote" hidden><span>このソフトはグリーンモニタに表示していません(実機と同じ)。カラー画面で映ります。</span><span class="gnActs"><button id="greenToColor">カラーにする</button><button id="greenClose">閉じる</button></span></div>
   </div>
   <div id="osk"></div>
+  <button id="landOsk" title="画面のキーボードを出す / 隠す" aria-label="キーボード">⌨</button>
   <details class="card fold" id="foldState">
     <summary><h2>ステート</h2><span class="sumNote" id="qNote"></span><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
     <div id="states"></div>
@@ -341,18 +368,24 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612040612"></script>
-<script src="js/fdc.js?v=202612040612"></script>
-<script src="js/pit8253.js?v=202612040612"></script>
-<script src="js/tape.js?v=202612040612"></script>
-<script src="js/mz.js?v=202612040612"></script>
-<script src="js/sheath.js?v=202612040612"></script>
-<script src="js/basic2k.js?v=202612040612"></script>
-<script src="js/audio.js?v=202612040612"></script>
-<script src="js/font16.js?v=202612040612"></script>
-<script src="js/keymap.js?v=202612040612"></script>
-<script src="js/store.js?v=202612040612"></script>
-<script src="js/state.js?v=202612040612"></script>
-<script src="js/ui.js?v=202612040612"></script>
+<script src="js/z80.js?v=202612040629"></script>
+<script src="js/fdc.js?v=202612040629"></script>
+<script src="js/pit8253.js?v=202612040629"></script>
+<script src="js/tape.js?v=202612040629"></script>
+<script src="js/mz.js?v=202612040629"></script>
+<script src="js/sheath.js?v=202612040629"></script>
+<script src="js/basic2k.js?v=202612040629"></script>
+<script src="js/audio.js?v=202612040629"></script>
+<script src="js/font16.js?v=202612040629"></script>
+<script src="js/keymap.js?v=202612040629"></script>
+<script src="js/store.js?v=202612040629"></script>
+<script src="js/state.js?v=202612040629"></script>
+<script src="js/ui.js?v=202612040629"></script>
+<script>
+// the home-screen app and offline start (sw.js): only on https or localhost
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
 </body>
 </html>
