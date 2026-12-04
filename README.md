@@ -60,6 +60,7 @@ MZ-2K Player は、シャープ MZ-80B / MZ-2000 / MZ-2200 のソフトを、ブ
 - プレイヤーのプログラム: MIT ライセンス(`LICENSE.txt`)
 - 文字(`js/font16.js`): GNU Unifont JP をもとにしたもの + このプレイヤーのために描いた記号。SIL Open Font License 1.1(`FONT_LICENSE.txt`)。シャープの文字 ROM のデータは使っていません
 - `demo/` のゲーム: © 2026 nezipop(MIT ライセンスの対象外)
+- `img/machine/` の本体のイラスト: 作者が画像生成 AI〈Gemini〉で作ったもの(ロゴ・機種名は消してあります。生成元の電子透かし・来歴情報〈C2PA〉はそのまま)
 
 MZ-80B・MZ-2000・MZ-2200 はシャープ株式会社の製品です。このプレイヤーはシャープとは関係ありません。
 
