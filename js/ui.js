@@ -11,6 +11,9 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
+  // the pause button's pictures: two bars while running, a triangle while paused
+  const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M7 5v14l12-7z"/></svg>';
   const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
@@ -136,8 +139,10 @@
     // a phone or tablet (no mouse): only the screen itself kept in the window (it is small there already)
     if (!matchMedia('(pointer: fine)').matches) { document.documentElement.style.setProperty('--reserve', '0px'); return; }
     const wrap = $('screenWrap').getBoundingClientRect(), bar = $('pause').closest('.bar').getBoundingClientRect();
-    const st = $('foldState'), open = st.open ? st.getBoundingClientRect().height - st.querySelector('summary').getBoundingClientRect().height : 0;
-    const top = wrap.top + window.scrollY, below = bar.bottom - wrap.bottom - open;   // (ステート opened: as if folded)
+    const st = $('foldState');
+    // (the buttons come right under the screen, then the ステート card: folded, only its title row counts)
+    const stHead = st.querySelector('summary').getBoundingClientRect(), stBottom = st.getBoundingClientRect().top + (stHead.height + 24);
+    const top = wrap.top + window.scrollY, below = Math.max(bar.bottom, stBottom) - wrap.bottom;
     document.documentElement.style.setProperty('--reserve', Math.ceil(top + below + 10) + 'px');
   }
   reserveScreen();
@@ -740,7 +745,7 @@
     }
     pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
     // the letters, digits and symbols (up to 10 keys a row), with their kana small; above them TAB, the arrows, CLR, BREAK
-    const kp = document.createElement('div'); kp.className = 'pane'; panes.keys = kp;
+    const kp = document.createElement('div'); kp.className = 'pane kbPane'; panes.keys = kp;
     // the top row (2026-12-02, the author: BASIC needs SHIFT + BREAK and SHIFT + CLR, so these are on this face too;
     //   DEL between CLR and BREAK, TAB moved to the bottom row).  F (2026-12-02, the author): the digits' row becomes
     //   F1-F10 until one of them is pressed, each with what it types small (the 2K BASICs' DEF KEY texts)
@@ -758,7 +763,7 @@
     kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', 'TAB', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
     box.appendChild(kp);
     // the F keys, TAB, SFT LOCK, CLR, BREAK, the arrows and the ten-key
-    const fp = document.createElement('div'); fp.className = 'pane'; panes.fn = fp;
+    const fp = document.createElement('div'); fp.className = 'pane kbPane'; panes.fn = fp;
     fp.appendChild(line(['F1', 'F2', 'F3', 'F4', 'F5']));
     fp.appendChild(line(['F6', 'F7', 'F8', 'F9', 'F10']));
     fp.appendChild(line(['TAB', ['SFT LOCK', 'SFT LOCK', 1.5], 'CLR', ['BREAK', 'BREAK', 1.5]]));
@@ -1500,7 +1505,7 @@
   }
   function togglePause() { if (mz && running) setPaused(!paused); }
   function showPause() {
-    const b = $('pause'); b.textContent = paused ? '再開' : '一時停止'; b.classList.toggle('pauseOn', paused);
+    const b = $('pause'); b.innerHTML = (paused ? PLAY_SVG : PAUSE_SVG) + '<span class="lbl">' + (paused ? '再開' : '一時停止') + '</span>'; b.title = paused ? '再開する(Ctrl+Shift+P)' : 'MZ を止める(Ctrl+Shift+P)'; b.setAttribute('aria-label', paused ? '再開' : '一時停止'); b.classList.toggle('pauseOn', paused);
     $('screenWrap').classList.toggle('paused', paused);
     $('pauseBadge').hidden = !paused;
     document.title = (paused ? '⏸ ' : '') + baseTitle;

@@ -21,7 +21,7 @@
   header h1 { font-size: 18px; margin: 0; }
   header h1 small { font-size: 12px; font-weight: normal; opacity: .75; margin-left: .4em; display: inline-block; }
   header small { color: var(--dim); font-size: 12px; line-height: 1.4; }
-  main { max-width: 1060px; margin: 0 auto; padding: 0 12px 40px; }
+  main { max-width: 1320px; margin: 0 auto; padding: 0 12px 40px; }
   #screenWrap { position: relative; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   /* the screen's height is kept so that it and the button row under it fit in the window (--reserve: the heights above
      and below it, set by ui.js; a notebook's Chrome, 2026-12-02); never under 320 px wide.  Not with the screen keyboard */
@@ -75,6 +75,9 @@
     .bar.main:not(.moreOpen) .moreItem { display: none; }
   }
   button.iconBtn { width: 40px; padding: 6px 0; display: inline-flex; align-items: center; justify-content: center; }
+  label.btn.iconBtn { width: 40px; padding: 6px 0; display: inline-flex; align-items: center; justify-content: center; }
+  label.btn.iconBtn svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } label.btn.iconBtn svg .body { fill: currentColor; stroke: none; }
+  .iconBtn .lbl { display: none; }
   button.iconBtn svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   button.iconBtn svg .body { fill: currentColor; stroke: none; }
   .volNum { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; }
@@ -166,6 +169,8 @@
   details.card.fold .sumNote { color: var(--dim); font-size: 12px; }
   .helpBtn { font-size: 13px; padding: 3px 10px; vertical-align: middle; margin-left: 6px; }
   code { background: #0e1013; padding: 0 4px; border-radius: 4px; }
+  /* the speed list: a rabbit picture at its left (the number after it: ×1 ... ×16) */
+  select.speedSel { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e8e8e8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='9' cy='6.5' rx='1.7' ry='4'/%3E%3Cellipse cx='15' cy='6.5' rx='1.7' ry='4'/%3E%3Ccircle cx='12' cy='15.5' r='5.5'/%3E%3Cpath d='M10 14.5h.01M14 14.5h.01M11 17.5h2'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 9px center; background-size: 20px 20px; padding-left: 36px !important; }
   /* one look for every button (2026-12-04, from the author's phone picture: "the buttons are all different"): the file button
      (a label) and the buttons share one height, one text position, one corner */
   button, label.btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.3; min-height: 34px; text-align: center; }
@@ -174,6 +179,7 @@
   @media (max-width: 600px) {
     .bar.main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
     .bar.main .grp { display: contents; }
+    .bar.main #shot .lbl { display: inline; margin-left: 6px; }
     .bar.main button, .bar.main label.btn, .bar.main select { width: 100%; min-height: 44px; height: 44px; padding: 0 6px; margin: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bar.main #pause, .bar.main label.btn, .bar.main #oskBtn { grid-column: span 4; }
     .bar.main #pause { order: 1; } .bar.main label.btn { order: 2; } .bar.main #oskBtn { order: 3; }
@@ -194,6 +200,19 @@
     details.card.fold > summary .sumActs { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 0; }
     details.card.fold > summary .sumActs button { width: 100%; min-height: 44px; }
   }
+  /* PC (2026-12-04, plan A): the buttons under the screen are grouped, with a thin line between the groups, all one height;
+     the reset sits at the right end of the same row; the state card comes below the buttons */
+  @media (min-width: 601px) {
+    .bar.main { gap: 8px 0; margin: 10px 0 6px; padding: 6px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .bar.main .grp { gap: 6px; padding: 0 12px; border-left: 1px solid var(--line); min-height: 40px; }
+    .bar.main .grp:first-child { padding-left: 4px; border-left: 0; }
+    .bar.main button, .bar.main select, .bar.main label.btn { height: 36px; min-height: 36px; padding: 0 12px; }
+    .bar.main button.iconBtn, .bar.main label.btn.iconBtn { width: 40px; padding: 0; } .bar.main button.volBtn { width: 36px; min-width: 36px; padding: 0; }
+    .bar.main #vol { width: 100px !important; }
+    .bar.main .volNum { min-width: 2.4em; text-align: center; }
+    .bar.main button.danger { margin-left: auto; padding: 0 14px; }
+    .bar.main .grp:last-of-type { padding-right: 14px; }
+  }
   /* phones held upright (2026-12-04, plan B): the button row is a bar fixed at the window's bottom, five equal cells like an app's
      tab bar: 一時停止 / ファイル / 音 / キーボード / その他.  音 opens a big slider (and − / ＋, mute) above the bar; その他 opens
      the rest (speed, picture save, machine, monitor, reset) above it.  The bar grows upward, the page behind does not move. */
@@ -206,7 +225,9 @@
     .bar.main #pause, .bar.main label.btn, .bar.main #sound, .bar.main #oskBtn, .bar.main #moreBtn { grid-column: span 2; height: 54px; min-height: 54px; background: transparent; border-color: transparent; flex-direction: column; gap: 2px; font-size: 12px; padding: 0 2px; }
     .bar.main #pause { order: 100; } .bar.main label.btn { order: 101; } .bar.main #sound { order: 102; } .bar.main #oskBtn { order: 103; } .bar.main #moreBtn { order: 104; }
     .bar.main #sound::after { content: '音'; font-size: 12px; }
-    .bar.main label.btn .lg { display: none; }
+    .bar.main .iconBtn .lbl { display: block; font-size: 12px; line-height: 1.2; }
+    .bar.main #shot { flex-direction: row; gap: 8px; width: 100%; } .bar.main #shot .lbl { font-size: 14px; }
+    .bar.main label.btn.iconBtn, .bar.main #pause.iconBtn, .bar.main #oskBtn.iconBtn { width: auto; }
     .bar.main #moreBtn { font-size: 0; } .bar.main #moreBtn::after { content: 'その他'; font-size: 12px; }
     .bar.main #pause.pauseOn, .bar.main #oskBtn.on, .bar.main #moreBtn.on, .bar.main #sound.on:not(.muted) { background: #222832; }
     .bar.main:not(.volOpen) #vol, .bar.main:not(.volOpen) #volDn, .bar.main:not(.volOpen) #volUp, .bar.main:not(.volOpen) .volNum, .bar.main:not(.volOpen) #volMute { display: none; }
@@ -245,11 +266,15 @@
     #screenWrap.dots, body.oskOn #screenWrap.dots { width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6px) * 16 / 10)); }
     #landOsk { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 6; right: calc(env(safe-area-inset-right) + 8px); top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; padding: 0; border-radius: 22px; opacity: .55; font-size: 20px; line-height: 1; }
     #landOsk:active, body.oskOn #landOsk { opacity: .95; }
-    body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: 58dvh; overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 10px); background: none; pointer-events: none; }
+    body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: calc(100dvh - 6px); overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 10px); background: none; pointer-events: none; }
     body.oskOn #osk.show > * { pointer-events: auto; }
     body.oskOn #osk.show .tabs { margin-bottom: 4px; }
     body.oskOn #osk.show .tabs button { min-height: 40px; padding: 4px 12px; }
     body.oskOn #osk.show .k { height: 42px; margin: 1px; }
+    /* the letter / function keys have many rows: a low key (the keys are wide) so that every row is on the screen at once */
+    body.oskOn #osk.show .kbPane .k { height: 31px; min-height: 0; margin: 1px; font-size: 12px; }
+    body.oskOn #osk.show .kbPane .tgrid .k.ent { height: auto; }
+    body.oskOn #osk.show .tabs button { min-height: 34px; padding: 2px 12px; }
     #osk .k { background: rgba(34,40,50,.72); }
     #osk .tabs button { background: rgba(34,40,50,.8); }
     #osk .k.on { background: rgba(47,125,79,.9); }
@@ -268,23 +293,12 @@
     <div id="autoNote" hidden><span id="autoText"></span><span class="gnActs"><button id="autoStop">やめる</button></span></div>
     <div id="greenNote" hidden><span>このソフトはグリーンモニタに表示していません(実機と同じ)。カラー画面で映ります。</span><span class="gnActs"><button id="greenToColor">カラーにする</button><button id="greenClose">閉じる</button></span></div>
   </div>
-  <div id="osk"></div>
-  <button id="landOsk" title="画面のキーボードを出す / 隠す" aria-label="キーボード">⌨</button>
-  <details class="card fold" id="foldState">
-    <summary><h2>ステート</h2><span class="sumNote" id="qNote"></span><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
-    <div id="states"></div>
-    <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
-    <div class="note">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
-      保存先はこのブラウザの中か、「書き出す」で作るファイル(.mz2ks)だけで、どこにも送りません。ファイルは「ファイルを開く」に入れても読み込めます。</div>
-  </details>
-  <div id="toast" hidden></div>
-
   <div class="bar main">
     <!-- grouped: running / files / sound / screen keyboard / machine; the resets last and apart (they ask first) -->
     <div class="grp">
-      <button id="pause" title="MZ を止める / 再開する(Ctrl+Shift+P)">一時停止</button>
-      <select id="speed" class="moreItem" title="速さ(どの速さでも音の高さはそのまま)">
-        <option value="1" selected>速さ ×1</option>
+      <button id="pause" class="iconBtn" title="MZ を止める / 再開する(Ctrl+Shift+P)" aria-label="一時停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg><span class="lbl">一時停止</span></button>
+      <select id="speed" class="moreItem speedSel" title="速さ(うさぎ = 速く動かす。どの速さでも音の高さはそのまま)" aria-label="速さ">
+        <option value="1" selected>×1</option>
         <option value="2">×2</option>
         <option value="4">×4</option>
         <option value="8">×8</option>
@@ -292,8 +306,8 @@
       </select>
     </div>
     <div class="grp">
-      <label class="btn" title="テープ・ディスクのファイルを開く(窓へドラッグしても読めます)">ファイル<span class="lg">を開く</span><input id="file" type="file" multiple hidden></label>
-      <button id="shot" class="moreItem" title="MZ の画面だけを PNG の画像で保存(ゲームの途中の保存は「ステート」)">画面を画像で保存</button>
+      <label class="btn iconBtn" title="テープ・ディスクのファイルを開く(窓へドラッグしても読めます)" aria-label="ファイルを開く"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">ファイル</span><input id="file" type="file" multiple hidden></label>
+      <button id="shot" class="moreItem iconBtn" title="画面を画像で保存(MZ の画面だけを PNG で。ゲームの途中の保存は「ステート」)" aria-label="画面を画像で保存"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">画面を画像で保存</span></button>
     </div>
     <div class="grp">
       <button id="sound" class="iconBtn" title="音の入 / 切" aria-label="音の入 / 切"></button>
@@ -304,7 +318,7 @@
       <span id="volNum" class="volNum" aria-hidden="true">50</span>
     </div>
     <div class="grp">
-      <button id="oskBtn" title="画面のキーボード(スマホ用)">キーボード</button>
+      <button id="oskBtn" class="iconBtn" title="画面のキーボード(スマホ用)" aria-label="キーボード"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span class="lbl">キーボード</span></button>
     </div>
     <div class="grp moreItem">
       <label class="sel">
@@ -317,7 +331,16 @@
     <button id="moreBtn" class="moreBtn" aria-expanded="false" title="ほかの操作(速さ・画面を画像で保存・機種・モニタ)">…</button>
     <button id="resetBtn" class="danger moreItem" title="IPL リセット / 電源を入れ直す / 全部排出して電源を入れ直す(押すと、選ぶ窓が出ます)">リセット…</button>
   </div>
-
+  <div id="osk"></div>
+  <button id="landOsk" title="画面のキーボードを出す / 隠す" aria-label="キーボード">⌨</button>
+  <details class="card fold" id="foldState">
+    <summary><h2>ステート</h2><span class="sumNote" id="qNote"></span><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
+    <div id="states"></div>
+    <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
+    <div class="note">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
+      保存先はこのブラウザの中か、「書き出す」で作るファイル(.mz2ks)だけで、どこにも送りません。ファイルは「ファイルを開く」に入れても読み込めます。</div>
+  </details>
+  <div id="toast" hidden></div>
 
   <div class="card">
     <h2>すぐに試せるもの</h2>
@@ -426,19 +449,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612040803"></script>
-<script src="js/fdc.js?v=202612040803"></script>
-<script src="js/pit8253.js?v=202612040803"></script>
-<script src="js/tape.js?v=202612040803"></script>
-<script src="js/mz.js?v=202612040803"></script>
-<script src="js/sheath.js?v=202612040803"></script>
-<script src="js/basic2k.js?v=202612040803"></script>
-<script src="js/audio.js?v=202612040803"></script>
-<script src="js/font16.js?v=202612040803"></script>
-<script src="js/keymap.js?v=202612040803"></script>
-<script src="js/store.js?v=202612040803"></script>
-<script src="js/state.js?v=202612040803"></script>
-<script src="js/ui.js?v=202612040803"></script>
+<script src="js/z80.js?v=202612040825"></script>
+<script src="js/fdc.js?v=202612040825"></script>
+<script src="js/pit8253.js?v=202612040825"></script>
+<script src="js/tape.js?v=202612040825"></script>
+<script src="js/mz.js?v=202612040825"></script>
+<script src="js/sheath.js?v=202612040825"></script>
+<script src="js/basic2k.js?v=202612040825"></script>
+<script src="js/audio.js?v=202612040825"></script>
+<script src="js/font16.js?v=202612040825"></script>
+<script src="js/keymap.js?v=202612040825"></script>
+<script src="js/store.js?v=202612040825"></script>
+<script src="js/state.js?v=202612040825"></script>
+<script src="js/ui.js?v=202612040825"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
