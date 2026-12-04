@@ -781,6 +781,7 @@
     showPause();
   }
   buildOsk();
+  $('landOsk').addEventListener('click', () => $('oskBtn').click());   // the floating button of a phone held sideways
   $('oskBtn').addEventListener('click', () => { const on = $('osk').classList.toggle('show'); $('oskBtn').classList.toggle('on', on); if (on) $('screenWrap').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
 
   // the key table on the page (Japanese keyboard: by position; English keyboard: the digits and symbols by the character)
