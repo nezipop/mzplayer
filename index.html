@@ -27,7 +27,7 @@
      and below it, set by ui.js; a notebook's Chrome, 2026-12-02); never under 320 px wide.  Not with the screen keyboard */
   #screenWrap { width: max(320px, min(100%, calc((100dvh - var(--reserve, 0px)) * 4 / 3))); margin: 0 auto; }
   #screenWrap.dots { width: max(320px, min(100%, calc((100dvh - var(--reserve, 0px)) * 16 / 10))); }
-  body.oskOn #screenWrap { width: auto; }
+  @media (pointer: coarse) { body.oskOn #screenWrap { width: auto; } }   /* (a mouse PC keeps the fitted size: ui.js adds the keyboard's height to --reserve) */
   #screen { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: auto; outline: none; }
   #screenWrap.dots #screen { aspect-ratio: 16 / 10; }
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.72); padding: 20px; }
@@ -229,6 +229,8 @@
     .bar.main button.danger { margin-left: auto; padding: 0 14px; }
     .bar.main .grp:last-of-type { padding-right: 14px; }
   }
+  /* a mouse PC: lower keys (a pointer needs no finger-sized key) so the screen need not shrink so much when the keyboard is up */
+  @media (pointer: fine) { #osk .kbPane .k { height: 30px; min-height: 0; font-size: 12px; } #osk .kbPane .tgrid .k.ent { height: auto; } #osk .tabs button { min-height: 30px; padding: 3px 12px; } }
   /* phones held upright (2026-12-04, plan B): the button row is a bar fixed at the window's bottom, five equal cells like an app's
      tab bar: 一時停止 / ファイル / 音 / キーボード / その他.  音 opens a big slider (and − / ＋, mute) above the bar; その他 opens
      the rest (speed, picture save, machine, monitor, reset) above it.  The bar grows upward, the page behind does not move. */
@@ -469,19 +471,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612040948"></script>
-<script src="js/fdc.js?v=202612040948"></script>
-<script src="js/pit8253.js?v=202612040948"></script>
-<script src="js/tape.js?v=202612040948"></script>
-<script src="js/mz.js?v=202612040948"></script>
-<script src="js/sheath.js?v=202612040948"></script>
-<script src="js/basic2k.js?v=202612040948"></script>
-<script src="js/audio.js?v=202612040948"></script>
-<script src="js/font16.js?v=202612040948"></script>
-<script src="js/keymap.js?v=202612040948"></script>
-<script src="js/store.js?v=202612040948"></script>
-<script src="js/state.js?v=202612040948"></script>
-<script src="js/ui.js?v=202612040948"></script>
+<script src="js/z80.js?v=202612041006"></script>
+<script src="js/fdc.js?v=202612041006"></script>
+<script src="js/pit8253.js?v=202612041006"></script>
+<script src="js/tape.js?v=202612041006"></script>
+<script src="js/mz.js?v=202612041006"></script>
+<script src="js/sheath.js?v=202612041006"></script>
+<script src="js/basic2k.js?v=202612041006"></script>
+<script src="js/audio.js?v=202612041006"></script>
+<script src="js/font16.js?v=202612041006"></script>
+<script src="js/keymap.js?v=202612041006"></script>
+<script src="js/store.js?v=202612041006"></script>
+<script src="js/state.js?v=202612041006"></script>
+<script src="js/ui.js?v=202612041006"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

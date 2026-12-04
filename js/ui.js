@@ -132,22 +132,27 @@
   }
   // the screen's height in the window (2026-12-02, the author: on a notebook the screen filled the window): --reserve =
   //   what is above it (the header) and below it up to the button row (ステート and the bar), so that all of them fit
+  let oskWas = false;
   function reserveScreen() {
     const osk = $('osk').classList.contains('show');
+    if (osk && !oskWas && matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));   // (opening the keyboard: the screen stays in view)
+    oskWas = osk;
     document.body.classList.toggle('oskOn', osk);
-    if (osk) return;
     // a phone or tablet (no mouse): only the screen itself kept in the window (it is small there already)
     if (!matchMedia('(pointer: fine)').matches) { document.documentElement.style.setProperty('--reserve', '0px'); return; }
     const wrap = $('screenWrap').getBoundingClientRect(), bar = $('pause').closest('.bar').getBoundingClientRect();
     const st = $('foldState');
     // (the buttons come right under the screen, then the ステート card: folded, only its title row counts)
     const stHead = st.querySelector('summary').getBoundingClientRect(), stBottom = st.getBoundingClientRect().top + (stHead.height + 24);
-    const top = wrap.top + window.scrollY, below = Math.max(bar.bottom, stBottom) - wrap.bottom;
+    // (with the screen keyboard up, it too must fit: the screen is made smaller by its height)
+    const oskBottom = osk ? $('osk').getBoundingClientRect().bottom : 0;
+    const top = wrap.top + window.scrollY, below = Math.max(bar.bottom, osk ? oskBottom : stBottom) - wrap.bottom;
     document.documentElement.style.setProperty('--reserve', Math.ceil(top + below + 10) + 'px');
+    snapWidth();   // (the whole-number width follows the new size at once, not at the canvas's next resize)
   }
   reserveScreen();
   window.addEventListener('resize', reserveScreen);
-  if (window.ResizeObserver) new ResizeObserver(reserveScreen).observe(document.querySelector('header'));
+  if (window.ResizeObserver) { new ResizeObserver(reserveScreen).observe(document.querySelector('header')); new ResizeObserver(reserveScreen).observe($('osk')); }   // (the keyboard's height differs per tab)
   new MutationObserver(reserveScreen).observe($('osk'), { attributes: true, attributeFilter: ['class'] });
   if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
   window.addEventListener('resize', fit);
