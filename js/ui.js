@@ -1348,10 +1348,31 @@
     const b = $('sound'); b.innerHTML = set.sound ? SPK_ON : SPK_OFF; b.classList.toggle('on', set.sound);
     b.title = set.sound ? '音 あり(押すと消します)' : '音 なし(押すと出します)'; b.setAttribute('aria-label', b.title);
     b.closest('.grp').classList.toggle('muted', !set.sound);
-    $('volNum').textContent = Math.round(set.vol * 100);
+    $('volNum').textContent = Math.round(set.vol * 100); $('volMute').textContent = set.sound ? '音を消す' : '音を出す';
   }
-  $('sound').addEventListener('click', () => { set.sound = !set.sound; saveSet(); if (set.sound) audio.start(); soundLabel(); });
+  // on a phone held upright, 音 in the bottom bar opens the volume panel; the mute button is inside it (volMute)
+  const phoneBar = () => matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
+  function closePanels() {
+    const bar = $('sound').closest('.bar'); bar.classList.remove('volOpen', 'moreOpen');
+    $('moreBtn').classList.remove('on'); $('moreBtn').setAttribute('aria-expanded', 'false');
+  }
+  function toggleSound() { set.sound = !set.sound; saveSet(); if (set.sound) audio.start(); soundLabel(); }
+  $('sound').addEventListener('click', () => {
+    if (!phoneBar()) { toggleSound(); return; }
+    const bar = $('sound').closest('.bar'), open = !bar.classList.contains('volOpen');
+    closePanels(); bar.classList.toggle('volOpen', open);
+  });
+  $('volMute').addEventListener('click', toggleSound);
+  document.addEventListener('pointerdown', e => { if (phoneBar() && !e.target.closest('.bar.main')) closePanels(); });
   $('vol').addEventListener('input', e => { set.vol = e.target.value / 100; audio.setVolume(set.vol); saveSet(); $('volNum').textContent = e.target.value; });
+  // − / ＋: 10 at a time (a finger cannot aim at a small slider); a muted sound is turned on again
+  function volStep(d) {
+    const v = Math.max(0, Math.min(100, Math.round(set.vol * 100 / 10) * 10 + d));
+    set.vol = v / 100; audio.setVolume(set.vol); $('vol').value = v;
+    if (!set.sound) { set.sound = true; audio.start(); }
+    saveSet(); soundLabel(); flash('音量 ' + v);
+  }
+  $('volDn').addEventListener('click', () => volStep(-10)); $('volUp').addEventListener('click', () => volStep(10));
   soundLabel();
   $('file').addEventListener('change', e => { openFiles([...e.target.files]); e.target.value = ''; });
   $('tapeIn').addEventListener('click', () => pick(fs => openFiles(fs, { kind: 'tape' })));
@@ -1488,7 +1509,7 @@
   $('pause').addEventListener('click', () => { togglePause(); canvas.focus(); });
   // the … button (narrow screens only): shows / hides speed, save picture, machine and monitor
   $('moreBtn').addEventListener('click', () => {
-    const bar = $('moreBtn').closest('.bar'), on = bar.classList.toggle('moreOpen');
+    const bar = $('moreBtn').closest('.bar'); bar.classList.remove('volOpen'); const on = bar.classList.toggle('moreOpen');
     $('moreBtn').classList.toggle('on', on); $('moreBtn').setAttribute('aria-expanded', String(on));
     fit();
   });
