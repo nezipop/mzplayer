@@ -23,7 +23,7 @@ MZ-2K Player は、シャープ MZ-80B / MZ-2000 / MZ-2200 のソフトを、ブ
 - スマホ用の画面のキーボード(十字付き)。ゲームごとにキーを変えて保存でき、デモには作者のおすすめのキーを入れてある
 - 一時停止(Ctrl+Shift+P): MZ ごと止める。画面には何も重ねないので、そのままスクリーンショットが撮れる。「画面を保存」で MZ の画面だけを PNG に
 - ステートセーブ / ロード: その瞬間の MZ を丸ごと(CPU・メモリ・画面・8253・FDC の途中・ディスクの中身・テープの位置)保存して、続きから動かす。クイック 1 つ + スロット 3 つ(Ctrl+Shift+S / L はクイック)、`.mz2ks` ファイルに書き出して別の機械へ
-- デモ: 作者の自作ゲーム「XELA BLADE」「WIREGATE」「LIMIT OVER」「リーベル戦記」をすぐに遊べる。BASIC の段からは、2K BASIC・2K COLOR BASIC・2K BASIC 80B をすぐに起動できる
+- デモ: 作者の自作ゲーム「XELA BLADE」「WIREGATE」「LIMIT OVER」「リーベル戦記」「ころがり山 TANUKI TUMBLE」(テープ)をすぐに遊べる。BASIC の段からは、2K BASIC・2K COLOR BASIC・2K BASIC 80B をすぐに起動できる
 
 ## 使い方
 1. 「ファイルを開く」(または画面にファイルを落とす)で読み込む
@@ -54,7 +54,7 @@ MZ-2K Player は、シャープ MZ-80B / MZ-2000 / MZ-2200 のソフトを、ブ
 - `js/pit8253.js` 8253、`js/fdc.js` FDC と D88 / DSK、`js/tape.js` テープデッキと WAV の読み取り
 - `js/audio.js` 音、`js/font16.js` 文字、`js/keymap.js` キーの対応、`js/store.js` 保存、`js/state.js` ステート、`js/ui.js` ページ
 - `tools/` 文字を作る道具
-- `demo/` 作者の自作ゲーム
+- `demo/` 作者の自作ゲーム(ディスク 4 本、テープ 1 本)
 
 ## ライセンス
 - プレイヤーのプログラム: MIT ライセンス(`LICENSE.txt`)

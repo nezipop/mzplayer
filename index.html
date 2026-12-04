@@ -387,7 +387,11 @@
       <button data-demo="demo/LIMITOVER.d88" data-name="LIMIT OVER.d88" data-model="mz2000">LIMIT OVER</button>
       <button data-demo="demo/LIEBEL.d88" data-name="リーベル戦記.d88" data-model="mz2000">リーベル戦記</button>
     </div>
-    <div class="note">作者の自作ゲーム(4 本とも MZ-2000 用)。ボタンを押すとドライブ 1 に入れて電源を入れ直します(入っていたディスクは出します)。</div>
+    <div class="note">作者の自作ゲーム(MZ-2000 用)。ボタンを押すとドライブ 1 に入れて電源を入れ直します(入っていたディスクは出します)。</div>
+    <div class="bar"><span class="barLabel">テープ</span>
+      <button data-demotape="demo/TANUKI_TUMBLE.mzt" data-name="TANUKI_TUMBLE.mzt" data-model="mz2000" data-monitor="color">TANUKI TUMBLE</button>
+    </div>
+    <div class="note">作者の自作ゲーム「ころがり山 TANUKI TUMBLE」(MZ-2000 用の MZT)。ボタンを押すとテープに入れて電源を入れ直します(ディスクは出します)。起動して 9 秒ほどたつとタイトルが出ます。SPACE で始まります。ゲームは <a href="https://github.com/nezipop/tanuki-tumble" target="_blank" rel="noopener">GitHub</a> でも配っています。</div>
     <div class="bar"><span class="barLabel">BASIC</span>
       <button id="b2kBoot2">2K BASIC</button>
       <button id="b2kcBoot2">2K COLOR BASIC</button>
@@ -503,7 +507,7 @@
 <script src="js/keymap.js?v=202612042127"></script>
 <script src="js/store.js?v=202612042127"></script>
 <script src="js/state.js?v=202612042127"></script>
-<script src="js/ui.js?v=202612042127"></script>
+<script src="js/ui.js?v=202612042145"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
