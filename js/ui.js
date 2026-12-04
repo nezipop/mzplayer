@@ -410,6 +410,8 @@
     b.textContent = kana ? OSK_KANA[n] : n;
     sm.textContent = (kana ? OSK_KANA_S[n] : OSK_SHIFTED[n]) || '\u00a0'; b.appendChild(sm);
   }
+  // the graphic characters on the real keyboard's letter keys (drawn from the font in use; run when the face is shown)
+  function fillRealGlyphs() { $('osk').querySelectorAll('.realKb img[data-code]').forEach(i => { i.src = glyph(+i.dataset.code); }); }
   function setOskMode(m) {
     if (m === oskMode) return;
     oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph');
@@ -596,7 +598,10 @@
     const tabs = document.createElement('div'); tabs.className = 'tabs';
     const panes = {};
     const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
-    const t1 = tabBtn('pad', 'ゲーム'); tabBtn('keys', '文字'); tabBtn('fn', '機能');
+    const t1 = tabBtn('pad', 'ゲーム');
+    // (2026-12-04) a mouse PC gets one face laid out as the real MZ-2000 keyboard (実機); a phone or tablet keeps 文字 / 機能
+    const tReal = tabBtn('real', '実機'); tReal.classList.add('tabReal'); tReal.addEventListener('click', fillRealGlyphs);
+    tabBtn('keys', '文字').classList.add('tabTouch'); tabBtn('fn', '機能').classList.add('tabTouch');
     const prof = padProfile();
     // the explanation is shown only while editing (2026-11-29); a small tag says whose keys these are
     const editWrap = document.createElement('div'); editWrap.className = 'editWrap';
@@ -786,6 +791,50 @@
     }
     tkl.appendChild(tg); fp.appendChild(tkl);
     box.appendChild(fp);
+    // the real keyboard's face (the owner's picture of the MZ-2000 keyboard): the rows are in tenths of a key (a key is 10 wide),
+    //   so the F keys, the arrows, the wide GRPH / SFT LOCK / SHIFT / CR / BREAK and the ten-key stand where they do on the MZ.
+    //   Each key shows what it types small at the top left (with SHIFT), its name in the middle, and at the bottom the kana and
+    //   (on the letters) the graphic character, drawn from the font in use (fillRealGlyphs).
+    const rp = document.createElement('div'); rp.className = 'pane'; panes.real = rp;
+    const rk = document.createElement('div'); rk.className = 'realKb';
+    const realKey = (n, label, col, span, row, rowSpan) => {
+      const k = keyEl(n, label); k.textContent = ''; k.classList.add('rk');
+      k.style.gridColumn = col + ' / span ' + span; k.style.gridRow = row + (rowSpan ? ' / span ' + rowSpan : '');
+      const lab = String(label || n), wide = lab.length > 3 || lab.includes(' '); if (wide) k.classList.add('wd'); if (lab.includes(' ') && lab !== 'SFT LOCK') k.classList.add('two2');
+      const top = OSK_SHIFTED[n] && !/^[A-Z]$/.test(n) ? OSK_SHIFTED[n] : '';
+      if (top) { const t = document.createElement('span'); t.className = 'rt'; t.textContent = top; k.appendChild(t); }
+      const m = document.createElement('span'); m.className = 'rm'; m.textContent = lab.replace(' ', '\n'); if (lab === 'SFT LOCK') m.textContent = lab; k.appendChild(m);
+      const kn = OSK_KANA[n], gc = OSK_GRPH[n];
+      if (kn || gc !== undefined) {
+        const b = document.createElement('span'); b.className = 'rb';
+        const a = document.createElement('span'); a.textContent = kn || ''; b.appendChild(a);
+        if (gc !== undefined) { const i = document.createElement('img'); i.dataset.code = gc; i.alt = ''; b.appendChild(i); }
+        k.appendChild(b);
+      }
+      rk.appendChild(k); return k;
+    };
+    ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10'].forEach((n, i) => realKey(n, n, 1 + i * 11, 10, 1));
+    ['←', '→', '↑', '↓'].forEach((n, i) => realKey(n, n, 119 + i * 7, 6, 1));
+    realKey('カナ', 'カナ', 1, 10, 2);
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '^', '\\'].forEach((n, i) => realKey(n, n, 11 + i * 10, 10, 2));
+    realKey('BREAK', 'BREAK', 141, 12, 2);
+    realKey('GRPH', 'GRPH', 1, 15, 3);
+    ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].forEach((n, i) => realKey(n, n, 16 + i * 10, 10, 3));
+    realKey('@', '@', 116, 10, 3); realKey('[', '[', 126, 10, 3);
+    realKey('CLR', 'CLR HOME', 136, 9, 3); realKey('DEL', 'INST DEL', 145, 9, 3);
+    realKey('SFT LOCK', 'SFT LOCK', 1, 18, 4);
+    ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'].forEach((n, i) => realKey(n, n, 19 + i * 10, 10, 4));
+    realKey(';', ';', 109, 10, 4); realKey(':', ':', 119, 10, 4); realKey(']', ']', 129, 10, 4);
+    realKey('CR', 'CR', 139, 15, 4);
+    realKey('SHIFT', 'SHIFT', 1, 22, 5);
+    ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', '?'].forEach((n, i) => realKey(n, n, 23 + i * 10, 10, 5));
+    realKey('SHIFT', 'SHIFT', 133, 21, 5);
+    realKey('TAB', 'TAB', 34, 10, 6); realKey('SPACE', 'SPACE', 45, 78, 6);
+    // the ten-key: 7 8 9 + / 4 5 6 - / 1 2 3 ENT / 0 00 .  (ENT two rows high: it is CR)
+    [['7', 2, 0], ['8', 2, 1], ['9', 2, 2], ['+', 2, 3], ['4', 3, 0], ['5', 3, 1], ['6', 3, 2], ['-', 3, 3], ['1', 4, 0], ['2', 4, 1], ['3', 4, 2], ['0', 5, 0], ['00', 5, 1], ['.', 5, 2]]
+      .forEach(([d, r, c]) => { const k = realKey('テ' + d, d === '-' ? '−' : d, 165 + c * 10, 10, r); k.classList.add('tk'); });
+    { const k = realKey('CR', 'ENT', 195, 10, 4, 2); k.classList.add('tk', 'ent'); }
+    rp.appendChild(rk); box.appendChild(rp);
     if (padEdit) box.insertBefore(editWrap, tabs.nextSibling);
     t1.click();
     showPause();
