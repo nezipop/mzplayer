@@ -79,6 +79,8 @@
   button.iconBtn svg .body { fill: currentColor; stroke: none; }
   .volNum { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; }
   .grp.muted #vol, .grp.muted .volNum { opacity: .4; }
+  .volMute { display: none; }
+  button.volBtn { min-width: 34px; padding: 0 8px; font-size: 18px; line-height: 1; }
   summary .sumNote#qNote { flex: 1 1 auto; min-width: 0; }
   .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #20252c; }
   .row:first-of-type { border-top: 0; }
@@ -164,6 +166,59 @@
   details.card.fold .sumNote { color: var(--dim); font-size: 12px; }
   .helpBtn { font-size: 13px; padding: 3px 10px; vertical-align: middle; margin-left: 6px; }
   code { background: #0e1013; padding: 0 4px; border-radius: 4px; }
+  /* one look for every button (2026-12-04, from the author's phone picture: "the buttons are all different"): the file button
+     (a label) and the buttons share one height, one text position, one corner */
+  button, label.btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.3; min-height: 34px; text-align: center; }
+  select { line-height: 1.3; min-height: 34px; }
+  /* phones: the button row is a grid of equal cells; the less used ones (behind …) come below, two to a row */
+  @media (max-width: 600px) {
+    .bar.main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+    .bar.main .grp { display: contents; }
+    .bar.main button, .bar.main label.btn, .bar.main select { width: 100%; min-height: 44px; height: 44px; padding: 0 6px; margin: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar.main #pause, .bar.main label.btn, .bar.main #oskBtn { grid-column: span 4; }
+    .bar.main #pause { order: 1; } .bar.main label.btn { order: 2; } .bar.main #oskBtn { order: 3; }
+    .bar.main #sound { order: 4; } .bar.main #vol { order: 6; } .bar.main .volNum { display: none; }
+    .bar.main #sound { grid-column: span 2; width: 100%; }
+    .bar.main .volBtn { grid-column: span 2; font-size: 20px; } .bar.main #volDn { order: 5; } .bar.main #volUp { order: 7; }
+    .bar.main #vol { grid-column: span 4; width: 100% !important; align-self: center; margin: 0; }
+    .bar.main #moreBtn { grid-column: span 2; order: 8; min-width: 0; }
+    .bar.main .moreItem { grid-column: span 6; order: 10; }
+    .bar.main #resetBtn { grid-column: span 12; order: 20; margin: 0; }
+    .bar.main label.sel { display: flex; align-items: center; gap: 6px; grid-column: span 6; order: 10; min-width: 0; }
+    .bar.main label.sel select { flex: 1 1 auto; width: auto; min-width: 0; }
+    .card > .bar:has(> .barLabel) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card > .bar:has(> .barLabel) .barLabel { grid-column: 1 / -1; }
+    .card > .bar:has(> .barLabel) button { width: 100%; min-height: 44px; padding: 0 6px; }
+    details.card.fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    details.card.fold > summary .sumNote { flex: 1 1 auto; }
+    details.card.fold > summary .sumActs { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 0; }
+    details.card.fold > summary .sumActs button { width: 100%; min-height: 44px; }
+  }
+  /* phones held upright (2026-12-04, plan B): the button row is a bar fixed at the window's bottom, five equal cells like an app's
+     tab bar: 一時停止 / ファイル / 音 / キーボード / その他.  音 opens a big slider (and − / ＋, mute) above the bar; その他 opens
+     the rest (speed, picture save, machine, monitor, reset) above it.  The bar grows upward, the page behind does not move. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+    #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+    .bar.main { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; margin: 0; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; max-height: 72dvh; overflow-y: auto;
+      padding: 6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 8px);
+      background: #171a1f; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.45); }
+    .bar.main #pause, .bar.main label.btn, .bar.main #sound, .bar.main #oskBtn, .bar.main #moreBtn { grid-column: span 2; height: 54px; min-height: 54px; background: transparent; border-color: transparent; flex-direction: column; gap: 2px; font-size: 12px; padding: 0 2px; }
+    .bar.main #pause { order: 100; } .bar.main label.btn { order: 101; } .bar.main #sound { order: 102; } .bar.main #oskBtn { order: 103; } .bar.main #moreBtn { order: 104; }
+    .bar.main #sound::after { content: '音'; font-size: 12px; }
+    .bar.main label.btn .lg { display: none; }
+    .bar.main #moreBtn { font-size: 0; } .bar.main #moreBtn::after { content: 'その他'; font-size: 12px; }
+    .bar.main #pause.pauseOn, .bar.main #oskBtn.on, .bar.main #moreBtn.on, .bar.main #sound.on:not(.muted) { background: #222832; }
+    .bar.main:not(.volOpen) #vol, .bar.main:not(.volOpen) #volDn, .bar.main:not(.volOpen) #volUp, .bar.main:not(.volOpen) .volNum, .bar.main:not(.volOpen) #volMute { display: none; }
+    .bar.main.volOpen #vol { order: 40; grid-column: span 8; width: 100% !important; height: 44px; }
+    .bar.main.volOpen .volNum { display: block; order: 41; grid-column: span 2; font-size: 20px; text-align: center; align-self: center; }
+    .bar.main.volOpen #volMute { display: flex; order: 42; grid-column: span 4; }
+    .bar.main.volOpen #volDn { order: 43; grid-column: span 3; } .bar.main.volOpen #volUp { order: 44; grid-column: span 3; }
+    .bar.main .moreItem { grid-column: span 5; order: 10; }
+    .bar.main label.sel { grid-column: span 5; order: 12; display: block; }
+    .bar.main label.sel select { width: 100%; }
+    .bar.main #resetBtn { grid-column: span 10; order: 20; }
+  }
   /* touch screens (2026-12-04): fingertip-sized buttons (44 px, Apple's guide), 16 px text in inputs (iOS zooms the page in when
      a smaller one is touched), no pull-down reload / edge bounce while playing */
   @media (pointer: coarse) {
@@ -237,27 +292,30 @@
       </select>
     </div>
     <div class="grp">
-      <label class="btn" title="テープ・ディスクのファイルを開く(窓へドラッグしても読めます)">ファイルを開く<input id="file" type="file" multiple hidden></label>
+      <label class="btn" title="テープ・ディスクのファイルを開く(窓へドラッグしても読めます)">ファイル<span class="lg">を開く</span><input id="file" type="file" multiple hidden></label>
       <button id="shot" class="moreItem" title="MZ の画面だけを PNG の画像で保存(ゲームの途中の保存は「ステート」)">画面を画像で保存</button>
     </div>
     <div class="grp">
       <button id="sound" class="iconBtn" title="音の入 / 切" aria-label="音の入 / 切"></button>
+      <button id="volMute" class="volMute" title="音の入 / 切">音を消す</button>
+      <button id="volDn" class="volBtn" title="音量を 10 下げる" aria-label="音量を下げる">−</button>
       <input id="vol" type="range" min="0" max="100" value="50" title="音量" aria-label="音量" style="width:90px">
+      <button id="volUp" class="volBtn" title="音量を 10 上げる" aria-label="音量を上げる">＋</button>
       <span id="volNum" class="volNum" aria-hidden="true">50</span>
     </div>
     <div class="grp">
       <button id="oskBtn" title="画面のキーボード(スマホ用)">キーボード</button>
     </div>
     <div class="grp moreItem">
-      <label class="sel"><span>機種</span>
-        <select id="model" title="機種(変えると電源を入れ直します)">
+      <label class="sel">
+        <select id="model" aria-label="機種" title="機種(変えると電源を入れ直します)">
           <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
         </select></label>
-      <label class="sel"><span>モニタ</span>
-        <select id="monitor" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select></label>
+      <label class="sel">
+        <select id="monitor" aria-label="モニタ" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select></label>
     </div>
     <button id="moreBtn" class="moreBtn" aria-expanded="false" title="ほかの操作(速さ・画面を画像で保存・機種・モニタ)">…</button>
-    <button id="resetBtn" class="danger" title="IPL リセット / 電源を入れ直す / 全部排出して電源を入れ直す(押すと、選ぶ窓が出ます)">リセット…</button>
+    <button id="resetBtn" class="danger moreItem" title="IPL リセット / 電源を入れ直す / 全部排出して電源を入れ直す(押すと、選ぶ窓が出ます)">リセット…</button>
   </div>
 
 
@@ -368,19 +426,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612040629"></script>
-<script src="js/fdc.js?v=202612040629"></script>
-<script src="js/pit8253.js?v=202612040629"></script>
-<script src="js/tape.js?v=202612040629"></script>
-<script src="js/mz.js?v=202612040629"></script>
-<script src="js/sheath.js?v=202612040629"></script>
-<script src="js/basic2k.js?v=202612040629"></script>
-<script src="js/audio.js?v=202612040629"></script>
-<script src="js/font16.js?v=202612040629"></script>
-<script src="js/keymap.js?v=202612040629"></script>
-<script src="js/store.js?v=202612040629"></script>
-<script src="js/state.js?v=202612040629"></script>
-<script src="js/ui.js?v=202612040629"></script>
+<script src="js/z80.js?v=202612040803"></script>
+<script src="js/fdc.js?v=202612040803"></script>
+<script src="js/pit8253.js?v=202612040803"></script>
+<script src="js/tape.js?v=202612040803"></script>
+<script src="js/mz.js?v=202612040803"></script>
+<script src="js/sheath.js?v=202612040803"></script>
+<script src="js/basic2k.js?v=202612040803"></script>
+<script src="js/audio.js?v=202612040803"></script>
+<script src="js/font16.js?v=202612040803"></script>
+<script src="js/keymap.js?v=202612040803"></script>
+<script src="js/store.js?v=202612040803"></script>
+<script src="js/state.js?v=202612040803"></script>
+<script src="js/ui.js?v=202612040803"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
