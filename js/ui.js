@@ -11,7 +11,7 @@
 
   // ---- settings ----
   const SETKEY = 'mzplayer-settings';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -85,7 +85,18 @@
   }
 
   // ---- the screen ----
+  // whole-number size (2026-12-04, a plan for PC / phone quality): when the picture's real (device) width is close above a
+  //   multiple of 640, the screen is made exactly that wide, so that every MZ dot is the same size (no blur, no uneven
+  //   dots).  Only a small shrink (at most 15 %) is taken; when a phone's screen is, say, 1.8 times 640, it stays as it is.
+  function snapWidth() {
+    const wrap = $('screenWrap'), dpr = window.devicePixelRatio || 1;
+    wrap.style.width = '';
+    if (!set.crisp) return;
+    const r = wrap.getBoundingClientRect(), phys = r.width * dpr, n = Math.floor(phys / 640 + 1e-6);
+    if (n >= 1 && n * 640 >= phys * 0.85 && n * 640 < phys - 0.5) wrap.style.width = (n * 640 / dpr) + 'px';
+  }
   function fit() {
+    snapWidth();
     const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -1257,7 +1268,7 @@
   // ---- buttons ----
   $('model').value = set.model; $('monitor').value = set.monitor;
   $('kb').value = set.kb; $('kb').addEventListener('change', e => { set.kb = e.target.value; saveSet(); keysReset(); syncKeys(); keyTable(); });
-  $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('vwait').checked = set.vwait;
+  $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);
   $('model').addEventListener('change', e => { setModel(e.target.value); if (running) powerOn(); });
@@ -1269,6 +1280,7 @@
   $('scan').value = set.scan;
   $('scan').addEventListener('change', e => { set.scan = e.target.value; saveSet(); present(); });
   $('dots').addEventListener('change', e => { set.dots = e.target.checked; saveSet(); $('screenWrap').classList.toggle('dots', set.dots); fit(); });
+  $('crisp').addEventListener('change', e => { set.crisp = e.target.checked; saveSet(); fit(); });
   $('vwait').addEventListener('change', e => { set.vwait = e.target.checked; saveSet(); if (mz) mz.vramWait = set.vwait; });
   // the size of the pad of the screen keyboard (the wheel, or the left / right buttons): 100-168 px, kept in this browser
   function padSize() {
