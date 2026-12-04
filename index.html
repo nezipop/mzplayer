@@ -229,6 +229,19 @@
     .bar.main button.danger { margin-left: auto; padding: 0 14px; }
     .bar.main .grp:last-of-type { padding-right: 14px; }
   }
+  /* the 実機 face (PC with a mouse): the real MZ-2000 keyboard, flat keys (the width is the real one, the height lower) */
+  #osk .tabReal { display: none; }
+  @media (pointer: fine) { #osk .tabReal { display: inline-block; } #osk .tabTouch { display: none; } }
+  .realKb { display: grid; grid-template-columns: repeat(206, minmax(0, 1fr)); grid-auto-rows: 34px; gap: 3px 0; margin-top: 4px; }
+  #osk .realKb .k { position: relative; flex: none; margin: 0 1px; padding: 0; height: auto; min-height: 0; font-size: 13px; }
+  #osk .realKb .rm { font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  #osk .realKb .wd .rm { font-size: 11px; font-weight: 500; }
+  #osk .realKb .two2 .rm { white-space: pre; font-size: 9px; line-height: 1.15; font-weight: 500; text-align: center; }
+  #osk .realKb .rt { position: absolute; top: 1px; left: 4px; font-size: 9px; line-height: 1; color: var(--dim); }
+  #osk .realKb .rb { position: absolute; left: 4px; right: 4px; bottom: 1px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9px; line-height: 1; color: var(--dim); }
+  #osk .realKb .rb img { height: 11px; width: 11px; image-rendering: pixelated; }
+  #osk .realKb .tk { background: #1d2a33; }
+  #osk .realKb .ent .rm { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; }
   /* a mouse PC: lower keys (a pointer needs no finger-sized key) so the screen need not shrink so much when the keyboard is up */
   @media (pointer: fine) { #osk .kbPane .k { height: 30px; min-height: 0; font-size: 12px; } #osk .kbPane .tgrid .k.ent { height: auto; } #osk .tabs button { min-height: 30px; padding: 3px 12px; } }
   /* phones held upright (2026-12-04, plan B): the button row is a bar fixed at the window's bottom, five equal cells like an app's
@@ -472,19 +485,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612041146"></script>
-<script src="js/fdc.js?v=202612041146"></script>
-<script src="js/pit8253.js?v=202612041146"></script>
-<script src="js/tape.js?v=202612041146"></script>
-<script src="js/mz.js?v=202612041146"></script>
-<script src="js/sheath.js?v=202612041146"></script>
-<script src="js/basic2k.js?v=202612041146"></script>
-<script src="js/audio.js?v=202612041146"></script>
-<script src="js/font16.js?v=202612041146"></script>
-<script src="js/keymap.js?v=202612041146"></script>
-<script src="js/store.js?v=202612041146"></script>
-<script src="js/state.js?v=202612041146"></script>
-<script src="js/ui.js?v=202612041146"></script>
+<script src="js/z80.js?v=202612041221"></script>
+<script src="js/fdc.js?v=202612041221"></script>
+<script src="js/pit8253.js?v=202612041221"></script>
+<script src="js/tape.js?v=202612041221"></script>
+<script src="js/mz.js?v=202612041221"></script>
+<script src="js/sheath.js?v=202612041221"></script>
+<script src="js/basic2k.js?v=202612041221"></script>
+<script src="js/audio.js?v=202612041221"></script>
+<script src="js/font16.js?v=202612041221"></script>
+<script src="js/keymap.js?v=202612041221"></script>
+<script src="js/store.js?v=202612041221"></script>
+<script src="js/state.js?v=202612041221"></script>
+<script src="js/ui.js?v=202612041221"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
