@@ -1353,7 +1353,15 @@
   $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('ejectStart').checked = set.ejectOnStart; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);
-  $('model').addEventListener('change', e => { setModel(e.target.value); if (running) powerOn(); });
+  // 機種 from the menu (2026-12-04, the author: the game in the drive came back on the new machine, as if still running):
+  //   the disks and tapes come out, and the new machine starts empty.  (A demo, a tape for another machine and a state
+  //   switch the machine themselves, with their own media: those do not come here.)
+  $('model').addEventListener('change', e => {
+    const had = media.drives.some(d => d) || media.tape.length > 0;
+    setModel(e.target.value);
+    if (had) { ejectAllMedia(); flash('機種を変えたので、ディスクとテープを外しました'); }
+    if (running) powerOn();
+  });
   $('monitor').addEventListener('change', e => { set.monitor = e.target.value; delete set.monBefore80b; saveSet(); draw(); });
   $('arrowNum').addEventListener('change', e => { set.arrowNum = e.target.checked; saveSet(); syncKeys(); const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); });
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
