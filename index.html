@@ -200,6 +200,22 @@
     details.card.fold > summary .sumActs { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 0; }
     details.card.fold > summary .sumActs button { width: 100%; min-height: 44px; }
   }
+  /* wide windows (2026-12-04, plan B): the disk and the tape cards stand side by side, and the folded cards two to a row */
+  .cols { display: block; }
+  @media (min-width: 1200px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+    .cols .card { margin: 10px 0; }
+    .cols.folds .card { margin: 0 0 12px; }
+    .cols.folds { margin-top: 12px; }
+  }
+  /* plan C: in one-column windows the disk / tape rows are a table, label | name | buttons, with the buttons close to the name
+     (the same column widths in every row), not pushed to the far right edge; the tape's state badge stays beside its label */
+  @media (min-width: 601px) and (max-width: 1199px) {
+    .cols .row:not(.rom) { grid-template-columns: 7.5em 15em auto; justify-content: start; gap: 8px 14px; }
+    .cols .row:not(.rom) .acts { justify-content: flex-start; }
+  }
+  .cols .row:not(.rom) > span:first-child { white-space: nowrap; }
+  @media (min-width: 1200px) { .cols .row:not(.rom) { grid-template-columns: 7.5em minmax(2.5em, 1fr) auto; } }
   /* PC (2026-12-04, plan A): the buttons under the screen are grouped, with a thin line between the groups, all one height;
      the reset sits at the right end of the same row; the state card comes below the buttons */
   @media (min-width: 601px) {
@@ -359,6 +375,7 @@
     <div class="note">このプレイヤーに付いている BASIC(MZ-1Z001 / MZ-1Z002 / MZ-80B の SB-5520 と同じように動くように書いたもの。2K BASIC 80B は MZ-80B に切り替えて起動します)。Ready が出たら BASIC を打ち込めます。</div>
   </div>
 
+  <div class="cols">
   <div class="card">
     <h2>ディスク(D88・DSK)</h2>
     <div id="drives"></div>
@@ -376,8 +393,10 @@
     </div>
     <div class="note">テープが回っている間は自動で早送りします。BASIC のプログラムのテープだけを入れると、付属の 2K BASIC で動かすか聞きます。お手持ちの BASIC で動かすときは、BASIC の MZT とソフトの MZT を両方入れると 1 本のテープとしてつながります(BASIC が先)。</div>
   </div>
+  </div>
 
 
+  <div class="cols folds">
   <details class="card fold" id="foldRom">
     <summary><h2>ROM</h2><span class="sumNote">お手持ちのもの。このブラウザの中だけに保存し、どこにも送りません</span></summary>
     <div class="row rom"><span>IPL 2000/2200</span><span class="name" id="iplName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="iplFile" type="file" hidden></label><button id="iplDel">消す</button></span></div>
@@ -445,23 +464,24 @@
     </ol>
     <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません(2K BASIC は、説明書と外から見える動きだけを手がかりに書いたもので、シャープのプログラムは使っていません)。</p>
   </details>
+  </div>
   <footer>MZ-2K Player © 2026 nezipop / MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました</footer>
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612040825"></script>
-<script src="js/fdc.js?v=202612040825"></script>
-<script src="js/pit8253.js?v=202612040825"></script>
-<script src="js/tape.js?v=202612040825"></script>
-<script src="js/mz.js?v=202612040825"></script>
-<script src="js/sheath.js?v=202612040825"></script>
-<script src="js/basic2k.js?v=202612040825"></script>
-<script src="js/audio.js?v=202612040825"></script>
-<script src="js/font16.js?v=202612040825"></script>
-<script src="js/keymap.js?v=202612040825"></script>
-<script src="js/store.js?v=202612040825"></script>
-<script src="js/state.js?v=202612040825"></script>
-<script src="js/ui.js?v=202612040825"></script>
+<script src="js/z80.js?v=202612040948"></script>
+<script src="js/fdc.js?v=202612040948"></script>
+<script src="js/pit8253.js?v=202612040948"></script>
+<script src="js/tape.js?v=202612040948"></script>
+<script src="js/mz.js?v=202612040948"></script>
+<script src="js/sheath.js?v=202612040948"></script>
+<script src="js/basic2k.js?v=202612040948"></script>
+<script src="js/audio.js?v=202612040948"></script>
+<script src="js/font16.js?v=202612040948"></script>
+<script src="js/keymap.js?v=202612040948"></script>
+<script src="js/store.js?v=202612040948"></script>
+<script src="js/state.js?v=202612040948"></script>
+<script src="js/ui.js?v=202612040948"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
