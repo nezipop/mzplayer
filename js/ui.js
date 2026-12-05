@@ -1990,16 +1990,19 @@
     const box = $('states'), rows = [];
     for (const [id, label] of SLOTS) {
       const r = await Store.get('state:' + id);
-      const row = document.createElement('div'); row.className = 'srow';
+      const row = document.createElement('div'); row.className = 'srow' + (r ? '' : ' empty');
       row.innerHTML = (r ? '<img class="thumb" alt="">' : '<span class="thumb none">空</span>') +
         '<span class="info"><b>' + esc(label) + (r ? ': ' + esc(r.name) : '') + '</b>' + (r ? esc(when(r.time)) + ' ・ ' + esc({ mz2000: 'MZ-2000', mz2200: 'MZ-2200', mz80b: 'MZ-80B' }[r.model] || r.model) + ' ・ ' + Math.max(1, Math.round(r.bytes.byteLength / 1024)) + ' KB' : '') + '</span><span class="acts"></span>';
       if (r) row.querySelector('img').src = r.thumb;
       const acts = row.querySelector('.acts');
       const btn = (t, f, dis) => { const b = document.createElement('button'); b.textContent = t; b.disabled = !!dis; b.addEventListener('click', f); acts.appendChild(b); };
       if (id !== 'a') btn('保存', () => saveSlot(id));
-      btn('読み込む', () => loadSlot(id), !r);
-      btn('書き出す', () => exportSlot(id), !r);
-      btn('消す', async () => { await Store.del('state:' + id); showStates(); }, !r);
+      // an empty slot: only 保存 (the greyed 読み込む / 書き出す / 消す were 12 buttons that could not be pressed; 2026-12-06)
+      if (r) {
+        btn('読み込む', () => loadSlot(id));
+        btn('書き出す', () => exportSlot(id));
+        btn('消す', async () => { await Store.del('state:' + id); showStates(); });
+      } else if (id === 'a') row.querySelector('.info').insertAdjacentHTML('beforeend', '<span>まだありません(遊ぶと自動で入ります)</span>');
       rows.push(row);
     }
     box.innerHTML = ''; rows.forEach(x => box.appendChild(x));
@@ -2070,7 +2073,7 @@
     if (running) { powerOn(); if (then) then(); return; }
     after = then || null;
     showArt();
-    showMsg('<div class="go"><b>▶ クリックで始める</b><span>(どのキーでも始まります)</span>' +
+    showMsg('<div class="go"><b>▶ <span class="pc">クリックで始める</span><span class="touch">タップで始める</span></b><span class="pc">(どのキーでも始まります)</span>' +
       (resume ? '<button id="resumeBtn" class="resume">続きから: ' + esc(resume.name) + '<small>' + esc(when(resume.time).slice(5, 16)) + ' の自動セーブ</small></button>' : '') + '</div>');
     // (the finger: go() below takes it at pointerdown, as the screen cancels touchend and so the click; Enter / Space: the click)
     if (resume) $('resumeBtn').addEventListener('click', e => { e.stopPropagation(); if (e.detail === 0 && !running) { if (set.sound) audio.start(); loadSlot('a'); } });
