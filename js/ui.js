@@ -14,7 +14,7 @@
   // the pause button's pictures: two bars while running, a triangle while paused
   const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg>';
   const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M7 5v14l12-7z"/></svg>';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5 },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5, autoSave: true },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
@@ -57,7 +57,7 @@
     auto = null; if ($('autoNote')) $('autoNote').hidden = true;
     setOskMode('');
     build(st, ipl); keysReset(); osk.clear(); syncKeys(); draw(); showDrives(); showTape(); showArt();
-    running = true; last = performance.now();
+    running = true; last = performance.now(); runMs = 0; autoAt = 0;
     if (!looping) { looping = true; requestAnimationFrame(frame); }
     canvas.focus();
   }
@@ -226,6 +226,7 @@
     if (auto) autoStep();
     if (keyPending) syncKeys();   // English keyboard: a key waiting for its SHIFT (SHIFT_LEAD)
     if (mz.dirty) draw();
+    runMs += dt; if (runMs - autoAt >= AUTO_EVERY) autoSave();
     checkGreen();
     if (mz.tape.playing || mz.tape.winding) { showTapePos(); showTapeState(); }
     pollPad();
@@ -345,8 +346,8 @@
     if (any) syncKeys();
   }
   const releaseAll = () => { for (const x of keysDown.values()) x.down = false; syncKeys(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); padRelease(); } });
-  window.addEventListener('pagehide', () => { releaseAll(); padRelease(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); padRelease(); autoSave('hide'); } });
+  window.addEventListener('pagehide', () => { releaseAll(); padRelease(); autoSave('hide'); });
   window.addEventListener('contextmenu', releaseAll);
   window.addEventListener('keydown', e => {
     if (e.isTrusted) releaseStale(e);
@@ -1002,6 +1003,7 @@
   function kindOf(name, bytes) {
     const n = name.toLowerCase();
     if (window.MZState.isState(bytes)) return 'state';
+    if (window.MZBackup && window.MZBackup.isBackup(bytes)) return 'backup';
     if (window.MZ.isMze(bytes)) return 'mze';
     if (/\.(d88|d77|2d|d20|dsk)$/.test(n)) return 'disk';
     if (REAL_SOS && sosPart(bytes) && sosPart(bytes).part === 'sos') return 'sos';   // S-OS SWORD itself (-> the ROM card)
@@ -1023,6 +1025,7 @@
     for (const f of list) {
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
       if (kind === 'state') { await loadState(bytes); continue; }
+      if (kind === 'backup') { await restoreBackup(bytes); return; }
       if (kind === 'mze') {   // EmuZ-2000 TF-Edition's state: MZ-2000 / MZ-2200 only
         if (set.model === 'mz80b') setModel('mz2200');
         const nm = f.name.replace(/\.\w+$/, '');
@@ -1456,6 +1459,7 @@
   // ---- buttons ----
   $('model').value = set.model; $('monitor').value = set.monitor; showArt();
   $('kb').value = set.kb; $('kb').addEventListener('change', e => { set.kb = e.target.value; saveSet(); keysReset(); syncKeys(); keyTable(); });
+  $('autoSave').checked = set.autoSave; $('autoSave').addEventListener('change', e => { set.autoSave = e.target.checked; saveSet(); });
   $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('ejectStart').checked = set.ejectOnStart; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);
@@ -1759,7 +1763,7 @@
   });
 
   // ---- states: a quick one (q) and slots 1-3 in this browser, and files (.mz2ks) ----
-  const SLOTS = [['q', 'クイック'], ['1', 'スロット 1'], ['2', 'スロット 2'], ['3', 'スロット 3']];
+  const SLOTS = [['a', '自動'], ['q', 'クイック'], ['1', 'スロット 1'], ['2', 'スロット 2'], ['3', 'スロット 3']];
   function thumb() {
     const c = document.createElement('canvas'); c.width = 192; c.height = 120;
     const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, 192, 120);
@@ -1782,9 +1786,31 @@
       draw();
       const { bytes, name } = await makeState();
       await Store.put('state:' + id, { name, time: Date.now(), model: mz.model, thumb: thumb(), bytes });
+      keepAsk();
       flash((SLOTS.find(s => s[0] === id) || [0, ''])[1] + 'に保存しました');
       showStates();
     } catch (e) { ask('保存できませんでした: ' + e.message, [{ label: 'OK', value: 1 }]); }
+    busy = false;
+  }
+  // ---- 自動セーブ (2026-12-05, the user's choice): Safari on the iPhone often throws away a tab that went to the back,
+  //   and the game was lost with it.  While the MZ runs (not paused), the "自動" slot is written every minute of play,
+  //   and when the page is hidden (the home button, another app, another tab; best effort, the browser may freeze the
+  //   page before the write ends, so the minute's save is the one to count on).  Not in the first 20 s after power on
+  //   or a load, so that opening the page and starting afresh does not at once write over the game left there.
+  //   The next visit offers 続きから on the start screen.  Off: 設定 → 自動セーブ.
+  const AUTO_EVERY = 60000, AUTO_FIRST = 20000;
+  let runMs = 0, autoAt = 0;   // ms the MZ has run since power on / a load; runMs at the last auto save
+  async function autoSave(why) {
+    if (!set.autoSave || busy || !mz || !running || paused && why !== 'hide') return;
+    if (runMs < AUTO_FIRST || runMs - autoAt < (why === 'hide' ? 3000 : AUTO_EVERY)) return;
+    autoAt = runMs; busy = true;
+    try {
+      draw();
+      const { bytes, name } = await makeState();
+      await Store.put('state:a', { name, time: Date.now(), model: mz.model, thumb: thumb(), bytes });
+      keepAsk();
+      if (why !== 'hide') showStates();
+    } catch (e) { /* the next one */ }
     busy = false;
   }
   async function loadSlot(id) {
@@ -1837,7 +1863,7 @@
       if (r) row.querySelector('img').src = r.thumb;
       const acts = row.querySelector('.acts');
       const btn = (t, f, dis) => { const b = document.createElement('button'); b.textContent = t; b.disabled = !!dis; b.addEventListener('click', f); acts.appendChild(b); };
-      btn('保存', () => saveSlot(id));
+      if (id !== 'a') btn('保存', () => saveSlot(id));
       btn('読み込む', () => loadSlot(id), !r);
       btn('書き出す', () => exportSlot(id), !r);
       btn('消す', async () => { await Store.del('state:' + id); showStates(); }, !r);
@@ -1851,6 +1877,52 @@
     $('qLoad').title = q ? 'クイック保存を読み込む(Ctrl+Shift+L)' : 'まだクイック保存がありません。先に「クイック保存」を押してください';
   }
   $('stateFile').addEventListener('click', () => pick(fs => { if (fs[0]) readFile(fs[0]).then(loadState); }, '.mz2ks'));
+
+  // ---- keeping what is saved (2026-12-05) ----
+  //   keepAsk: ask the browser not to throw this site's data away when space runs short (navigator.storage.persist).
+  //   Chrome and Safari answer by themselves (by how the site is used; installed to the home screen helps), Firefox may
+  //   ask the user.  Asked once a visit, when there is something worth keeping (a state, a ROM, a written disk).
+  let keepAsked = false;
+  function keepAsk() {
+    if (keepAsked || !navigator.storage || !navigator.storage.persist) return;
+    keepAsked = true;
+    navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(showKeep, () => {});
+  }
+  async function showKeep() {
+    const el = $('keepNote'); if (!el) return;
+    let t = '';
+    try {
+      const st = navigator.storage;
+      const p = st && st.persisted ? await st.persisted() : false;
+      const e = st && st.estimate ? await st.estimate() : null;
+      t = (e && e.usage ? '使用中 ' + (e.usage >= 1048576 ? (e.usage / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(e.usage / 1024)) + ' KB') + '。' : '') +
+        (p ? 'ブラウザに「消さない」と認められています。' : 'ブラウザの都合(空きが足りない・しばらく開かない など)で消えることがあります。');
+    } catch (err) { t = ''; }
+    el.textContent = t + '大事なものはバックアップを書き出しておいてください。';
+  }
+  //   The backup: all of IndexedDB (ROMs, disks, states, last time's drives, the MZ-1R12) and the settings / keys / cards.
+  const LOCALS = [SETKEY, PADKEY, FOLDKEY];
+  $('backupOut').addEventListener('click', async () => {
+    try {
+      const entries = await Store.all(), local = {};
+      for (const k of LOCALS) { const v = localStorage.getItem(k); if (v !== null) local[k] = v; }
+      local[SETKEY] = JSON.stringify(set);   // the settings as they are now, the defaults too (nothing may have been changed yet)
+      const bytes = await window.MZBackup.make(entries, local);
+      download('MZ-2K_backup_' + stamp() + '.mz2kb', bytes);
+    } catch (e) { ask('書き出せませんでした: ' + e.message, [{ label: 'OK', value: 1 }]); }
+  });
+  $('backupIn').addEventListener('click', () => pick(fs => { if (fs[0]) readFile(fs[0]).then(restoreBackup); }, '.mz2kb'));
+  async function restoreBackup(bytes) {
+    let b;
+    try { b = await window.MZBackup.read(bytes); } catch (e) { ask('読み込めませんでした: ' + e.message, [{ label: 'OK', value: 1 }]); return; }
+    const r = await ask(when(b.meta.time) + ' のバックアップ(' + b.entries.length + ' 件)から戻します。ROM・ステート・ディスクに書き込んだ中身・設定・ゲームごとのキーのうち、同じものは上書きされます(バックアップに無いものは残ります)。そのあとページを読み込み直します。',
+      [{ label: '戻す', value: 1 }]);
+    if (!r.value) return;
+    resetting = true; running = false;   // nothing more of this visit is written over what comes back
+    for (const [k, v] of b.entries) await Store.put(k, v);
+    try { for (const k of LOCALS) if (typeof b.local[k] === 'string') localStorage.setItem(k, b.local[k]); } catch (e) { /* ignore */ }
+    location.reload();
+  }
   // a short note at the bottom of the window (not over the MZ's screen)
   let flashTimer = 0;
   function flash(text) {
@@ -1860,11 +1932,14 @@
 
   // ---- start: the first click or key (browsers play sound only after one) ----
   let after = null;
-  function start(then) {
+  // resume: the auto save left last time ({ name, time }); the start screen then offers 続きから beside the fresh start
+  function start(then, resume) {
     if (running) { powerOn(); if (then) then(); return; }
     after = then || null;
     showArt();
-    showMsg('<div class="go"><b>▶ クリックで始める</b><span>(どのキーでも始まります)</span></div>');
+    showMsg('<div class="go"><b>▶ クリックで始める</b><span>(どのキーでも始まります)</span>' +
+      (resume ? '<button id="resumeBtn" class="resume">続きから: ' + esc(resume.name) + '<small>' + esc(when(resume.time).slice(5, 16)) + ' の自動セーブ</small></button>' : '') + '</div>');
+    if (resume) $('resumeBtn').addEventListener('click', e => { e.stopPropagation(); loadSlot('a'); });
   }
   function go(e) {
     if (running || msg.hidden) return;
@@ -1900,7 +1975,8 @@
       for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
     }
-    showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit();
-    start();
+    showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit(); showKeep();
+    const a = set.autoSave && await Store.get('state:a');
+    start(null, a ? { name: a.name, time: a.time } : null);
   })();
 })();

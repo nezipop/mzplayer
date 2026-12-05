@@ -28,6 +28,15 @@
     get: k => tx('readonly', s => s.get(k)).catch(() => null),
     put: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null),
     del: k => tx('readwrite', s => s.delete(k)).catch(() => null),
+    // everything kept, as [[key, value], ...] (for the backup file, backup.js)
+    async all() {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction(ST, 'readonly'), s = t.objectStore(ST), k = s.getAllKeys(), v = s.getAll();
+        t.oncomplete = () => res(k.result.map((x, i) => [x, v.result[i]]));
+        t.onerror = () => rej(t.error);
+      });
+    },
     // a short name for the contents of a file (FNV-1a, 32 bits x 2)
     hash(bytes) {
       let a = 0x811c9dc5, b = 0x01000193 ^ bytes.length;
