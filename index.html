@@ -145,6 +145,7 @@
   #osk .lrpad .k.lr { height: calc(var(--pad, 136px) * 0.66); font-size: 26px; margin: 0; }
   #osk .side { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
   #osk .side .k { height: auto; font-size: 14px; }
+  #osk .side .k.vert { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; padding: 0; }
   #osk .padEdit { margin-left: 0; } #osk .padEdit.on { background: #3a3218; border-color: #b8962f; }
   #osk .padbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; } #osk .padbar select, #osk .padbar button { font-size: 13px; } #osk .padSz { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dim); } #osk .padSz input { width: 110px; }
   #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); border-color: #2a2f37; } #osk .side.editing .k:not(.plus) { touch-action: none; } #osk .k.drag { z-index: 5; opacity: .85; border-color: #b8962f; }
@@ -501,19 +502,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612050141"></script>
-<script src="js/fdc.js?v=202612050141"></script>
-<script src="js/pit8253.js?v=202612050141"></script>
-<script src="js/tape.js?v=202612050141"></script>
-<script src="js/mz.js?v=202612050141"></script>
-<script src="js/sheath.js?v=202612050141"></script>
-<script src="js/basic2k.js?v=202612050141"></script>
-<script src="js/audio.js?v=202612050141"></script>
-<script src="js/font16.js?v=202612050141"></script>
-<script src="js/keymap.js?v=202612050141"></script>
-<script src="js/store.js?v=202612050141"></script>
-<script src="js/state.js?v=202612050141"></script>
-<script src="js/ui.js?v=202612050141"></script>
+<script src="js/z80.js?v=202612050523"></script>
+<script src="js/fdc.js?v=202612050523"></script>
+<script src="js/pit8253.js?v=202612050523"></script>
+<script src="js/tape.js?v=202612050523"></script>
+<script src="js/mz.js?v=202612050523"></script>
+<script src="js/sheath.js?v=202612050523"></script>
+<script src="js/basic2k.js?v=202612050523"></script>
+<script src="js/audio.js?v=202612050523"></script>
+<script src="js/font16.js?v=202612050523"></script>
+<script src="js/keymap.js?v=202612050523"></script>
+<script src="js/store.js?v=202612050523"></script>
+<script src="js/state.js?v=202612050523"></script>
+<script src="js/ui.js?v=202612050523"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

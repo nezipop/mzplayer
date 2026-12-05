@@ -500,12 +500,22 @@
   // (2026-12-01, the author: games need SHIFT, not BREAK)
   const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'SHIFT', w: 2 }]] };
   const PAD_PRESETS = {   // the author's own games (2026-11-29, the author's choice): the pad sends the ten-key in all of them
-    gdab811b8: { name: 'XELA BLADE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }, { k: 'CR', l: '撃つ' }], [{ k: 'P', l: 'ポーズ' }]] },
-    g2c333eaf: { name: 'リーベル戦記', num: true, pad: 'cross', rows: [[{ k: 'SPACE', l: '決定', w: 2 }, { k: 'テ5', l: '取消' }], ['CR', 'テ0']] },
-    gc9d8824f: { name: 'WIREGATE', num: true, rows: [[{ k: 'SPACE', l: '撃つ', w: 2 }], [{ k: 'P', l: 'ポーズ' }, { k: 'Z', l: '音' }]] },
+    // (2026-12-05, checked against what each game reads: one button per action; XELA BLADE fires on SPACE, CR, X and ten-key 9 alike,
+    //   リーベル戦記 decides on SPACE, CR, Z and ten-key 0 alike, so the second 撃つ (CR) and the unlabelled CR / テ0 went)
+    // (2026-12-05, the author's layout: 撃つ 2 x 2 cells from the third column, ⏸ at the right end of the first row, no P)
+    gdab811b8: { name: 'XELA BLADE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
+    // (2026-12-05, the author's layout: ⏸ at column 1 of row 1; 取り消し in columns 2-3 and 決定 in columns 4-5 of row 2, each 2 x 1 cells)
+    g2c333eaf: { name: 'リーベル戦記', num: true, pad: 'cross', keys: [{ k: 'PAUSE', c: 0, r: 0, w: 1, h: 1 }, { k: 'テ5', l: '取り消し', c: 1, r: 1, w: 2, h: 1 }, { k: 'SPACE', l: '決定', c: 3, r: 1, w: 2, h: 1 }] },
+    // (2026-12-05, the author: the same layout as XELA BLADE; no P, no 音 (Z))
+    gc9d8824f: { name: 'WIREGATE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
     // a race: left / right only, so a finger a little off does not press up / down too (RACE041, as RACE038: it reads accelerate = SPACE, Z, up;
     //   brake = X, down; steer = left / right, ten-key 4 / 6; its title says "SPACE/Z ACCEL  X BRAKE")
-    g835734b9: { name: 'LIMIT OVER', num: true, pad: 'lr', rows: [[{ k: 'SPACE', l: 'アクセル', w: 2 }], [{ k: 'X', l: 'ブレーキ' }, { k: 'P', l: 'ポーズ' }]] },
+    // (2026-12-05, the author's layout: ブレーキ in column 3, アクセル in column 4, each 1 x 2 cells, ⏸ at the right end of row 1; no P)
+    g835734b9: { name: 'LIMIT OVER', num: true, pad: 'lr', keys: [{ k: 'X', l: 'ブレーキ', c: 2, r: 0, w: 1, h: 2 }, { k: 'SPACE', l: 'アクセル', c: 3, r: 0, w: 1, h: 2 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
+    // TANUKI TUMBLE (the demo tape): it reads left / right / up (vine) / down (kick) from the arrows or the ten-key 4 6 8 2, jump = SPACE
+    //   or ten-key 0; four buttons (no diagonals) so a walk does not climb or kick by mistake (2026-12-05)
+    // (2026-12-05, the author's layout: ⏸ at column 5 of row 1; 蹴る (= down, ten-key 2) in columns 1-2 and ジャンプ in columns 3-4 of row 2, each 2 x 1)
+    g260336d9: { name: 'TANUKI TUMBLE', num: true, pad: 'cross', keys: [{ k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }, { k: 'テ2', l: '蹴る', c: 0, r: 1, w: 2, h: 1 }, { k: 'SPACE', l: 'ジャンプ', c: 2, r: 1, w: 2, h: 1 }] },
   };
   const PADKEY = 'mz2k-pads';
   const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
@@ -795,6 +805,7 @@
         b.addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
         b.addEventListener('contextmenu', e => e.preventDefault());
       } else b = keyEl(k.k, k.l, 0, true);
+      if (k.k !== 'PAUSE' && k.w === 1 && String(k.l || k.k).length >= 3) b.classList.add('vert');   // 1 cell wide, a long name: written downwards (2026-12-05, the author)
       place(b, k.c, k.r, k.w, k.h); side.appendChild(b);
     });
     if (padEdit) {   // every free cell is a ＋
