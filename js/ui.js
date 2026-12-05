@@ -482,7 +482,7 @@
   // iPhone: a long press or quick taps on the keys bring up the text-selection bar, the magnifier or the callout menu,
   //   and two quick taps zoom.  Pointer events (which the keys use) still come when the touch events are cancelled.
   const noTouchDefault = sel => e => { if (e.target.closest && e.target.closest(sel) && e.cancelable) e.preventDefault(); };
-  for (const [id, sel] of [['osk', '.k, .dpad'], ['screenWrap', '*']]) {
+  for (const [id, sel] of [['osk', '.k, .dpad, .side.editing'], ['screenWrap', '*']]) {   // .side.editing: the gaps between the keys being edited too
     const el = $(id);
     el.addEventListener('touchstart', noTouchDefault(sel), { passive: false });
     el.addEventListener('touchend', noTouchDefault(sel), { passive: false });
@@ -555,6 +555,34 @@
     rebuildOsk();
   }
   function rebuildOsk() { const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); }
+  // a button of the edit mode (2026-12-05, the author: on iPhone the keys hardly answered and the page behind moved):
+  //   one finger (or the mouse) at a time, followed by its pointerId (not hasPointerCapture, which a browser may answer
+  //   false for a touch); a tap = up within 10 px, a drag = more (o.move while it goes, o.drop at the end), a cancel = nothing
+  function padTouch(el, o) {
+    let id = null, sx = 0, sy = 0, drag = false;
+    el.addEventListener('pointerdown', e => {
+      if (id !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault(); id = e.pointerId; sx = e.clientX; sy = e.clientY; drag = false;
+      try { el.setPointerCapture(id); } catch (x) { /* no capture: the moves still come while the finger is on it */ }
+    });
+    el.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      e.preventDefault();
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!drag && Math.hypot(dx, dy) < 10) return;
+      drag = true; if (o.move) o.move(dx, dy);   // a ＋ does not move: a finger that slid away from it is no tap
+    });
+    const fin = (e, ok) => {
+      if (e.pointerId !== id) return;
+      id = null; try { el.releasePointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      if (o.end) o.end();
+      if (!ok) return;
+      e.preventDefault();
+      if (!drag) o.tap(); else if (o.drop) o.drop(e.clientX - sx, e.clientY - sy);
+    };
+    el.addEventListener('pointerup', e => fin(e, true)); el.addEventListener('pointercancel', e => fin(e, false));
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  }
   // the key picker (edit mode): an MZ key, a label, or take the button away
   function padPick(title, cur, done, size) {   // size: { w, h, ok(w, h) } -> the width and height can be changed too
     const box = document.createElement('div'); box.id = 'padPick';
@@ -588,6 +616,16 @@
     if (cur) add('このボタンを消す', () => done(null));
     add('やめる', () => {});
     add('決める', () => { if (pick) done(Object.assign({ k: pick }, inp.value.trim() ? { l: inp.value.trim() } : {}, size ? { w, h } : {})); });
+    // the page behind stays still (2026-12-05, iPhone): a finger on the dark backdrop moves nothing, and the list of keys
+    //   scrolls inside the window without carrying the page along when it reaches its end
+    const inner = box.querySelector('.box');
+    box.addEventListener('touchmove', e => {
+      if (!e.cancelable) return;
+      if (!inner.contains(e.target) || inner.scrollHeight <= inner.clientHeight + 1) { if (!(e.target.closest && e.target.closest('input'))) e.preventDefault(); }
+    }, { passive: false });
+    box.addEventListener('gesturestart', e => e.preventDefault());
+    document.body.classList.add('pickOpen');
+    new MutationObserver((m, ob) => { if (!box.isConnected) { document.body.classList.remove('pickOpen'); ob.disconnect(); } }).observe(document.body, { childList: true });
     document.body.appendChild(box);
   }
 
@@ -742,28 +780,16 @@
       let b;
       if (padEdit) {   // a button that opens the picker (a tap) or moves (a drag) instead of pressing the key
         b = document.createElement('span'); b.className = 'k'; b.textContent = k.k === 'PAUSE' ? '⏸' : (k.l || k.k);
-        let sx = 0, sy = 0, drag = false;
-        b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } sx = e.clientX; sy = e.clientY; drag = false; });
-        b.addEventListener('pointermove', e => {
-          if (!b.hasPointerCapture || !b.hasPointerCapture(e.pointerId)) return;
-          const dx = e.clientX - sx, dy = e.clientY - sy;
-          if (!drag && Math.hypot(dx, dy) < 8) return;
-          drag = true; b.classList.add('drag'); b.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-        });
-        const end = (e, ok) => {
-          if (!b.hasPointerCapture || !b.hasPointerCapture(e.pointerId)) return;
-          e.preventDefault(); try { b.releasePointerCapture(e.pointerId); } catch (x) { /* ignore */ }
-          b.classList.remove('drag'); b.style.transform = '';
-          if (!ok) return;
-          if (drag) {
-            const rc = side.getBoundingClientRect(), nc = Math.max(0, Math.min(PAD_C - k.w, k.c + Math.round((e.clientX - sx) / (rc.width / PAD_C)))), nr = Math.max(0, Math.min(PAD_R - k.h, k.r + Math.round((e.clientY - sy) / 52)));
+        padTouch(b, {
+          move: (dx, dy) => { b.classList.add('drag'); b.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; },
+          end: () => { b.classList.remove('drag'); b.style.transform = ''; },
+          drop: (dx, dy) => {
+            const rc = side.getBoundingClientRect(), nc = Math.max(0, Math.min(PAD_C - k.w, k.c + Math.round(dx / (rc.width / PAD_C)))), nr = Math.max(0, Math.min(PAD_R - k.h, k.r + Math.round(dy / 52)));
             if ((nc !== k.c || nr !== k.r) && padFits(cells, ki, nc, nr, k.w, k.h)) padSetOwn(c => { c.keys[ki].c = nc; c.keys[ki].r = nr; });
-            return;
-          }
-          padPick('ボタンを変える', k, nk => padSetOwn(c => { if (!nk) c.keys.splice(ki, 1); else { const o = c.keys[ki]; c.keys[ki] = Object.assign({ c: o.c, r: o.r }, nk); } }),
-            { w: k.w, h: k.h, ok: (w, h) => padFits(cells, ki, k.c, k.r, w, h) });
-        };
-        b.addEventListener('pointerup', e => end(e, true)); b.addEventListener('pointercancel', e => end(e, false));
+          },
+          tap: () => padPick('ボタンを変える', k, nk => padSetOwn(c => { if (!nk) c.keys.splice(ki, 1); else { const o = c.keys[ki]; c.keys[ki] = Object.assign({ c: o.c, r: o.r }, nk); } }),
+            { w: k.w, h: k.h, ok: (w, h) => padFits(cells, ki, k.c, k.r, w, h) })
+        });
       } else if (k.k === 'PAUSE') {
         b = document.createElement('span'); b.className = 'k pausek'; b.textContent = '⏸'; b.title = '一時停止 / 再開';
         b.addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
@@ -775,8 +801,10 @@
       for (let r = 0; r < PAD_R; r++) for (let c = 0; c < PAD_C; c++) {
         if (!padFits(cells, -1, c, r, 1, 1)) continue;
         const plus = document.createElement('span'); plus.className = 'k plus'; plus.textContent = '＋'; place(plus, c, r, 1, 1);
-        plus.addEventListener('click', () => padPick('新しいボタン', null, nk => { if (nk) padSetOwn(x => x.keys.push(Object.assign({ c, r }, nk))); },
-          { w: 1, h: 1, ok: (w, h) => padFits(cells, -1, c, r, w, h) }));
+        // a tap by pointer events, not 'click': the touch events of the keys are cancelled (no zoom / callout on iPhone),
+        //   and a cancelled touchend takes the click away, so a finger on ＋ did nothing (2026-12-05)
+        padTouch(plus, { tap: () => padPick('新しいボタン', null, nk => { if (nk) padSetOwn(x => x.keys.push(Object.assign({ c, r }, nk))); },
+          { w: 1, h: 1, ok: (w, h) => padFits(cells, -1, c, r, w, h) }) });
         side.appendChild(plus);
       }
     }

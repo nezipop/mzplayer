@@ -150,7 +150,10 @@
   #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); border-color: #2a2f37; } #osk .side.editing .k:not(.plus) { touch-action: none; } #osk .k.drag { z-index: 5; opacity: .85; border-color: #b8962f; }
   #padPick .szs { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; } #padPick .sz { display: flex; align-items: center; gap: 6px; } #padPick .sz b { min-width: 1.5em; text-align: center; } #padPick .sz button { min-width: 40px; }
   #padPick { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 21; }
-  #padPick .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: calc(100% - 24px); max-width: 560px; max-height: calc(100% - 24px); overflow: auto; }
+  #padPick .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: calc(100% - 24px); max-width: 560px; max-height: calc(100% - 24px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  /* the edit mode on a phone (2026-12-05): the gaps between the keys and the key picker's backdrop do not move the page behind */
+  #osk .side.editing { touch-action: none; }
+  @media (pointer: coarse) { body.pickOpen, html:has(body.pickOpen) { overflow: hidden; } }
   #padPick p { margin: 0 0 8px; } #padPick .grid { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
   #padPick .grid button { min-width: 44px; padding: 6px 4px; font-size: 13px; } #padPick .grid button.on { background: var(--on); border-color: #3f9a64; }
   #padPick label { display: block; margin-bottom: 10px; font-size: 13px; } #padPick input { width: 8em; padding: 6px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; }
@@ -498,19 +501,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612042150"></script>
-<script src="js/fdc.js?v=202612042150"></script>
-<script src="js/pit8253.js?v=202612042150"></script>
-<script src="js/tape.js?v=202612042150"></script>
-<script src="js/mz.js?v=202612042150"></script>
-<script src="js/sheath.js?v=202612042150"></script>
-<script src="js/basic2k.js?v=202612042150"></script>
-<script src="js/audio.js?v=202612042150"></script>
-<script src="js/font16.js?v=202612042150"></script>
-<script src="js/keymap.js?v=202612042150"></script>
-<script src="js/store.js?v=202612042150"></script>
-<script src="js/state.js?v=202612042150"></script>
-<script src="js/ui.js?v=202612042150"></script>
+<script src="js/z80.js?v=202612050141"></script>
+<script src="js/fdc.js?v=202612050141"></script>
+<script src="js/pit8253.js?v=202612050141"></script>
+<script src="js/tape.js?v=202612050141"></script>
+<script src="js/mz.js?v=202612050141"></script>
+<script src="js/sheath.js?v=202612050141"></script>
+<script src="js/basic2k.js?v=202612050141"></script>
+<script src="js/audio.js?v=202612050141"></script>
+<script src="js/font16.js?v=202612050141"></script>
+<script src="js/keymap.js?v=202612050141"></script>
+<script src="js/store.js?v=202612050141"></script>
+<script src="js/state.js?v=202612050141"></script>
+<script src="js/ui.js?v=202612050141"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
