@@ -1939,11 +1939,19 @@
     showArt();
     showMsg('<div class="go"><b>▶ クリックで始める</b><span>(どのキーでも始まります)</span>' +
       (resume ? '<button id="resumeBtn" class="resume">続きから: ' + esc(resume.name) + '<small>' + esc(when(resume.time).slice(5, 16)) + ' の自動セーブ</small></button>' : '') + '</div>');
-    if (resume) $('resumeBtn').addEventListener('click', e => { e.stopPropagation(); loadSlot('a'); });
+    // (the finger: go() below takes it at pointerdown, as the screen cancels touchend and so the click; Enter / Space: the click)
+    if (resume) $('resumeBtn').addEventListener('click', e => { e.stopPropagation(); if (e.detail === 0 && !running) { if (set.sound) audio.start(); loadSlot('a'); } });
   }
   function go(e) {
     if (running || msg.hidden) return;
     if (e.type === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    // 続きから: on the screen, where touchend is cancelled (no click comes on a phone), so it is taken here.  The sound starts
+    //   now, within the touch (the state is read after awaits, too late for the browser to allow it)
+    if (e.type === 'pointerdown' && e.target.closest && e.target.closest('#resumeBtn')) {
+      e.preventDefault(); e.stopPropagation();
+      if (set.sound) audio.start();
+      loadSlot('a'); return;
+    }
     if (e.target.closest && e.target.closest('button, select, input, label, summary, #dlg') && e.target !== canvas) return;
     e.preventDefault();
     if (set.sound) audio.start();
