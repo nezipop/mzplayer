@@ -30,6 +30,11 @@
   @media (pointer: coarse) { body.oskOn #screenWrap { width: auto; } }   /* (a mouse PC keeps the fitted size: ui.js adds the keyboard's height to --reserve) */
   #screen { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: auto; outline: none; }
   #screenWrap.dots #screen { aspect-ratio: 16 / 10; }
+  #screenWrap:fullscreen { width: 100vw !important; height: 100vh; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+  #screenWrap:-webkit-full-screen { width: 100vw !important; height: 100vh; margin: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+  #screenWrap:fullscreen #screen { flex: none; }
+  #fsBtn[hidden] { display: none !important; }
+  #screenWrap:fullscreen #toast { position: absolute; bottom: 18px; }
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.72); padding: 20px; }
   #msg[hidden] { display: none; }
   /* the machine's picture (img/machine/), on the screen until the MZ is first powered on (ui.js showArt) */
@@ -193,7 +198,7 @@
   @media (max-width: 600px) {
     .bar.main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
     .bar.main .grp { display: contents; }
-    .bar.main #shot .lbl { display: inline; margin-left: 6px; }
+    .bar.main #shot .lbl, .bar.main #fsBtn .lbl { display: inline; margin-left: 6px; }
     .bar.main button, .bar.main label.btn, .bar.main select { width: 100%; min-height: 44px; height: 44px; padding: 0 6px; margin: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bar.main #pause, .bar.main label.btn, .bar.main #oskBtn { grid-column: span 4; }
     .bar.main #pause { order: 1; } .bar.main label.btn { order: 2; } .bar.main #oskBtn { order: 3; }
@@ -271,7 +276,7 @@
     .bar.main #pause { order: 100; } .bar.main label.btn { order: 101; } .bar.main #sound { order: 102; } .bar.main #oskBtn { order: 103; } .bar.main #moreBtn { order: 104; }
     .bar.main #sound::after { content: '音'; font-size: 12px; }
     .bar.main .iconBtn .lbl { display: block; font-size: 12px; line-height: 1.2; }
-    .bar.main #shot { flex-direction: row; gap: 8px; width: 100%; } .bar.main #shot .lbl { font-size: 14px; }
+    .bar.main #shot, .bar.main #fsBtn { flex-direction: row; gap: 8px; width: 100%; } .bar.main #shot .lbl, .bar.main #fsBtn .lbl { font-size: 14px; }
     .bar.main label.btn.iconBtn, .bar.main #pause.iconBtn, .bar.main #oskBtn.iconBtn { width: auto; }
     .bar.main #moreBtn { font-size: 0; } .bar.main #moreBtn::after { content: 'その他'; font-size: 12px; }
     .bar.main #pause.pauseOn, .bar.main #oskBtn.on, .bar.main #moreBtn.on, .bar.main #sound.on:not(.muted) { background: #222832; }
@@ -368,6 +373,7 @@
       <span id="volNum" class="volNum" aria-hidden="true">50</span>
     </div>
     <div class="grp">
+      <button id="fsBtn" class="iconBtn moreItem" hidden title="全画面(MZ の画面だけを大きく)" aria-label="全画面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span class="lbl">全画面</span></button>
       <button id="oskBtn" class="iconBtn" title="画面のキーボード(スマホ用)" aria-label="キーボード"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span class="lbl">キーボード</span></button>
     </div>
     <div class="grp moreItem">
@@ -468,7 +474,7 @@
       <div id="gpRow"><span id="gpStatus" class="note">未接続(パッドをつないで、どれかのボタンを押すと見つかります)</span>
         <span id="gpMap" class="bar"></span>
         <span id="gpDebug" class="note" style="display:block;font-family:monospace"></span>
-        <span class="note">外付けゲームパッド: 十字キー / 左スティック = 方向、Start = 一時停止。ボタンはゲームごとの「ゲーム」面のキーに自動で合わせます(A・B・X・Y・L1・R1 は上で変えられます)。</span></div>
+        <span class="note">外付けゲームパッド: 十字キー / 左スティック = 方向、Start = 一時停止、Select + L1 = クイック保存、Select + R1 = クイック読み込み。パッドをつないで遊んでいる間は、画面が暗くならないようにします。ボタンはゲームごとの「ゲーム」面のキーに自動で合わせます(A・B・X・Y・L1・R1 は上で変えられます)。</span></div>
       <label><input type="checkbox" id="autoSave" checked> 自動セーブ(遊んでいる間 1 分ごとと、ほかに移ったときに、ステートの「自動」へ保存)</label>
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
       <label><input type="checkbox" id="romAutoTape" checked> IPL ROM のときも、ドライブ 1 が空でテープがあればテープから起動(C を押す代わり)</label>
@@ -518,21 +524,21 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612051024"></script>
-<script src="js/fdc.js?v=202612051024"></script>
-<script src="js/pit8253.js?v=202612051024"></script>
-<script src="js/tape.js?v=202612051024"></script>
-<script src="js/mz.js?v=202612051024"></script>
-<script src="js/sheath.js?v=202612051024"></script>
-<script src="js/basic2k.js?v=202612051024"></script>
-<script src="js/audio.js?v=202612051024"></script>
-<script src="js/font16.js?v=202612051024"></script>
-<script src="js/keymap.js?v=202612051024"></script>
-<script src="js/gamepad.js?v=202612051024"></script>
-<script src="js/store.js?v=202612051024"></script>
-<script src="js/state.js?v=202612051024"></script>
-<script src="js/backup.js?v=202612051024"></script>
-<script src="js/ui.js?v=202612051024"></script>
+<script src="js/z80.js?v=202612051036"></script>
+<script src="js/fdc.js?v=202612051036"></script>
+<script src="js/pit8253.js?v=202612051036"></script>
+<script src="js/tape.js?v=202612051036"></script>
+<script src="js/mz.js?v=202612051036"></script>
+<script src="js/sheath.js?v=202612051036"></script>
+<script src="js/basic2k.js?v=202612051036"></script>
+<script src="js/audio.js?v=202612051036"></script>
+<script src="js/font16.js?v=202612051036"></script>
+<script src="js/keymap.js?v=202612051036"></script>
+<script src="js/gamepad.js?v=202612051036"></script>
+<script src="js/store.js?v=202612051036"></script>
+<script src="js/state.js?v=202612051036"></script>
+<script src="js/backup.js?v=202612051036"></script>
+<script src="js/ui.js?v=202612051036"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
