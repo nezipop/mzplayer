@@ -200,9 +200,8 @@
     // a phone or tablet (no mouse): only the screen itself kept in the window (it is small there already)
     if (!matchMedia('(pointer: fine)').matches) { document.documentElement.style.setProperty('--reserve', '0px'); return; }
     const wrap = $('screenWrap').getBoundingClientRect(), bar = $('pause').closest('.bar').getBoundingClientRect();
-    const st = $('foldState');
-    // (the buttons come right under the screen, then the ステート card: folded, only its title row counts)
-    const stHead = st.querySelector('summary').getBoundingClientRect(), stBottom = st.getBoundingClientRect().top + (stHead.height + 24);
+    // (the buttons come right under the screen, then the file button: its row counts; on a wide window the cards are at the right, so nothing counts)
+    const sideBy = matchMedia('(min-width: 1100px)').matches, ob = $('openBig').getBoundingClientRect(), stBottom = sideBy ? 0 : ob.bottom + 12;
     // (with the screen keyboard up, it too must fit: the screen is made smaller by its height)
     const oskBottom = osk ? $('osk').getBoundingClientRect().bottom : 0;
     const top = wrap.top + window.scrollY, below = Math.max(bar.bottom, osk ? oskBottom : stBottom) - wrap.bottom;
@@ -1152,6 +1151,7 @@
     opt = opt || {};
     const tapes = [];
     list = await unzip(list, opt.kind);
+    if (!folds.ownOpened && list.length) { folds.ownOpened = true; $('foldDemo').open = false; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch (e) { /* ignore */ } }   // (the first file of one's own: the demo strip folds to its title)
     let drive = opt.drive;   // (a drive's 入れる: the first disk there, the rest into the free drives)
     for (const f of list) {
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
@@ -1627,8 +1627,8 @@
   // the folded cards (ステート・ROM・設定・使い方): open or closed is kept in this browser; all closed at first
   const FOLDKEY = 'mz2k-fold';
   const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLDKEY) || '{}'); } catch (e) { return {}; } })();
-  document.querySelectorAll('details.card.fold').forEach(d => {
-    d.open = !!folds[d.id];
+  document.querySelectorAll('details.fold').forEach(d => {
+    d.open = d.id in folds ? !!folds[d.id] : d.dataset.open === '1';   // (data-open: open at the very first visit — the demos, the 画面 part)
     d.addEventListener('toggle', () => { folds[d.id] = d.open; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch (e) { /* ignore */ } });
   });
   // the quick state buttons in the ステート heading (a click there must not open or close the card)
@@ -1640,6 +1640,11 @@
   for (const [id, f] of [['qSave', () => saveSlot('q')], ['qLoad', qLoadAsk]])
     $(id).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); });
   // 使い方 next to the title: open the help at the bottom and go there
+  // ? in the header: the explaining notes (class why) shown or hidden; kept like the folds
+  const setWhy = on => { document.body.classList.toggle('whyOn', on); $('whyBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); };
+  setWhy(!!folds.why);
+  $('whyBtn').addEventListener('click', () => { const on = !document.body.classList.contains('whyOn'); setWhy(on); folds.why = on; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch (e) { /* ignore */ } });
+  $('openBig').addEventListener('click', () => $('file').click());
   $('helpBtn').addEventListener('click', () => { const h = $('help'); h.open = true; h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   // 初期に戻す (2026-12-01, the user's choice): the settings, what was in the drives / tape last time and the open or
   //   closed cards go back to a first visit (a private window), then the page loads again.  Kept: the ROMs, the states,
@@ -1800,7 +1805,19 @@
     const r = await ask('拡張 SRAM の中身を消しますか?(元に戻せません)', [{ label: '消す', value: 1 }]); if (!r.value) return;
     sramCard().fill(0xff); await Store.del('ext:sram'); showSram();
   });
-  // the demo disks (the author's own games, in demo/)
+  // the demos (the author's own games, in demo/): one list; the pictures in the strip are made from it (img/demo/, taken by tools/demo_thumbs.js).
+  //   To add a demo: put the file in demo/, a line here, and run the tool for its picture
+  const DEMOS = [
+    { disk: 'demo/XELABLADE.d88', name: 'XELA BLADE.d88', title: 'XELA BLADE', img: 'xela' },
+    { disk: 'demo/WIREGATE.d88', name: 'WIREGATE.d88', title: 'WIREGATE', img: 'wiregate' },
+    { disk: 'demo/LIMITOVER.d88', name: 'LIMIT OVER.d88', title: 'LIMIT OVER', img: 'limitover' },
+    { disk: 'demo/LIEBEL.d88', name: 'リーベル戦記.d88', title: 'リーベル戦記', img: 'liebel' },
+    { tape: 'demo/TANUKI_TUMBLE.mzt', name: 'TANUKI_TUMBLE.mzt', title: 'TANUKI TUMBLE', img: 'tanuki', monitor: 'color' },
+    { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color' },
+  ];
+  $('demoStrip').innerHTML = DEMOS.map(d => '<button class="demoCard" type="button" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') +
+    ' data-name="' + d.name + '" data-model="mz2000"' + (d.monitor ? ' data-monitor="' + d.monitor + '"' : '') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + '</span></button>').join('');
+  // the demo disks
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', async () => {
     try {
       const r = await fetch(b.dataset.demo); if (!r.ok) throw new Error(r.status);
