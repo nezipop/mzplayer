@@ -47,6 +47,8 @@
   #greenNote .gnActs { display: flex; gap: 6px; }
   #msg .go b { display: block; font-size: 24px; color: var(--acc); }
   #msg .go span { color: var(--dim); }
+  #msg .go .resume { display: block; margin: 14px auto 0; padding: 8px 14px; font-size: 15px; }
+  #msg .go .resume small { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
   .card h2 { font-size: 13px; color: var(--dim); margin: 0 0 6px; font-weight: 600; }
@@ -385,6 +387,9 @@
     <summary><h2>ステート</h2><span class="sumNote" id="qNote"></span><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
     <div id="states"></div>
     <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
+    <div class="note">自動 = 遊んでいる間 1 分ごとと、ほかのアプリやタブに移ったときに保存します(設定で切れます)。次に開いたとき、始める画面の「続きから」で戻れます。</div>
+    <div class="bar" style="margin-top:10px"><span class="barLabel">バックアップ</span><button id="backupOut">書き出す</button><button id="backupIn">戻す</button></div>
+    <div class="note">このブラウザに保存しているもの全部(ROM・ステート・ディスクに書き込んだ中身・設定・ゲームごとのキー)を 1 つのファイル(.mz2kb)にします。機械を替えるときや、ブラウザのデータが消えたときに「戻す」で元どおりにできます。お手持ちの ROM も入るので、人には渡さないでください。<span id="keepNote"></span></div>
     <div class="note">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
       保存先はこのブラウザの中か、「書き出す」で作るファイル(.mz2ks)だけで、どこにも送りません。ファイルは「ファイルを開く」に入れても読み込めます。</div>
   </details>
@@ -464,6 +469,7 @@
         <span id="gpMap" class="bar"></span>
         <span id="gpDebug" class="note" style="display:block;font-family:monospace"></span>
         <span class="note">外付けゲームパッド: 十字キー / 左スティック = 方向、Start = 一時停止。ボタンはゲームごとの「ゲーム」面のキーに自動で合わせます(A・B・X・Y・L1・R1 は上で変えられます)。</span></div>
+      <label><input type="checkbox" id="autoSave" checked> 自動セーブ(遊んでいる間 1 分ごとと、ほかに移ったときに、ステートの「自動」へ保存)</label>
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
       <label><input type="checkbox" id="romAutoTape" checked> IPL ROM のときも、ドライブ 1 が空でテープがあればテープから起動(C を押す代わり)</label>
       <label><input type="checkbox" id="ejectStart"> 起動時にディスクとテープを外す(前回入れたものを入れ直さない。ディスクに書き込んだ内容は残ります)</label>
@@ -500,6 +506,7 @@
       <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
       <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を画像で保存</b>で MZ の画面だけを PNG にできます(ゲームの途中をそのまま残すのは、下の「ステート」です)。</li>
       <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(欄の見出しにクイックの保存・読み込み。▶ で開くとスロット 3 つ。Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
+      <li><b>自動セーブ</b>: 遊んでいる間は 1 分ごとと、ほかのアプリやタブに移ったときに、ステートの「自動」に保存します。iPhone などでページが閉じられても、次に開いたとき始める画面の<b>続きから</b>で戻れます。<b>バックアップ</b>(ステートの欄)は、このブラウザに保存しているもの全部を 1 つのファイルにします。ブラウザのデータは、空きが足りないときやしばらく開かなかったときに消えることがあるので、大事なものは書き出しておいてください。</li>
       <li><b>PC のキーボード</b>は MZ のキーに対応させて送ります(対応は設定の「キーの対応」)。設定の「PC のキーボード」で、<b>日本語配列</b>(キーの位置のまま)か<b>英語配列</b>(数字・記号は打った字が MZ で出るように)を選べます。矢印キーをテンキーとして送る設定もあります(テンキーで動くゲームが多いため)。</li>
       <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「文字」= TAB・矢印・CLR・BREAK と英数字・記号(キーの下の小さい字は SHIFT で出る字)、「機能」= F1〜F10・TAB・SFT LOCK・CLR・BREAK・矢印・テンキー。テンキーの ENT は CR)。「文字」の面の SHIFT は次のキーを離すまで入ったまま(「ゲーム」の面のボタンは、どれも押している間だけ)。「文字」の面のカナ・GRPH は押すたびにオン・オフが切り替わります(どちらになっているかは MZ のソフトが覚えています)。カナ・GRPH を押すと、キーの字がカナ・グラフィック文字に変わります(小さい字は SHIFT といっしょのとき)。もう一度同じキー、ほかのモードのキー、SFT LOCK、CR でふだんの字に戻ります(BASIC の決まりと同じ。ゲームの中では合わないことがあります)。</li>
       <li>画面のキーボードは、押している間だけ MZ のキーが押されます。キーボードの上の小さな印は、そのゲームのキーが「おすすめ」(作者の設定)・「あなた」(自分で変えた)・「標準」のどれかを表します。「✎ 編集」で変えられます(編集中は説明が出て、キーの周りが点線になります。十字の形・大きさ・左の空きもここで)。</li>
@@ -511,20 +518,21 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612050814"></script>
-<script src="js/fdc.js?v=202612050814"></script>
-<script src="js/pit8253.js?v=202612050814"></script>
-<script src="js/tape.js?v=202612050814"></script>
-<script src="js/mz.js?v=202612050814"></script>
-<script src="js/sheath.js?v=202612050814"></script>
-<script src="js/basic2k.js?v=202612050814"></script>
-<script src="js/audio.js?v=202612050814"></script>
-<script src="js/font16.js?v=202612050814"></script>
-<script src="js/keymap.js?v=202612050814"></script>
-<script src="js/gamepad.js?v=202612050814"></script>
-<script src="js/store.js?v=202612050814"></script>
-<script src="js/state.js?v=202612050814"></script>
-<script src="js/ui.js?v=202612050814"></script>
+<script src="js/z80.js?v=202612051005"></script>
+<script src="js/fdc.js?v=202612051005"></script>
+<script src="js/pit8253.js?v=202612051005"></script>
+<script src="js/tape.js?v=202612051005"></script>
+<script src="js/mz.js?v=202612051005"></script>
+<script src="js/sheath.js?v=202612051005"></script>
+<script src="js/basic2k.js?v=202612051005"></script>
+<script src="js/audio.js?v=202612051005"></script>
+<script src="js/font16.js?v=202612051005"></script>
+<script src="js/keymap.js?v=202612051005"></script>
+<script src="js/gamepad.js?v=202612051005"></script>
+<script src="js/store.js?v=202612051005"></script>
+<script src="js/state.js?v=202612051005"></script>
+<script src="js/backup.js?v=202612051005"></script>
+<script src="js/ui.js?v=202612051005"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
