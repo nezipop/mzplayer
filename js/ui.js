@@ -555,6 +555,7 @@
     if (!pads.some(p => p && p.connected)) { if (gpad.size) padRelease(); return; }
     if (!mz || document.hidden || !$('dlg').hidden) { padRelease(); return; }
     const r = MZGAMEPAD.read(pads, padPlan());
+    const dbg = $('gpDebug'); if (dbg && dbg.offsetParent) dbg.textContent = pads.filter(p => p && p.connected).map(p => p.mapping + ' btn[' + p.buttons.map((b, i) => b.pressed ? i : '').filter(x => x !== '') + '] axes[' + p.axes.map(a => a.toFixed(2)) + ']').join(' | ');
     if (r.start && !gpStart) togglePause();
     gpStart = r.start;
     const want = new Set(); if (!paused) for (const n of r.keys) if (nameToRB[n] !== undefined) want.add(nameToRB[n]);

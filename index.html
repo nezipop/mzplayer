@@ -462,6 +462,7 @@
       <label><input type="checkbox" id="arrowNum"> 矢印キーをテンキー 8・2・4・6 として送る</label>
       <div id="gpRow"><span id="gpStatus" class="note">未接続(パッドをつないで、どれかのボタンを押すと見つかります)</span>
         <span id="gpMap" class="bar"></span>
+        <span id="gpDebug" class="note" style="display:block;font-family:monospace"></span>
         <span class="note">外付けゲームパッド: 十字キー / 左スティック = 方向、Start = 一時停止。ボタンはゲームごとの「ゲーム」面のキーに自動で合わせます(A・B・X・Y・L1・R1 は上で変えられます)。</span></div>
       <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
       <label><input type="checkbox" id="romAutoTape" checked> IPL ROM のときも、ドライブ 1 が空でテープがあればテープから起動(C を押す代わり)</label>
@@ -510,20 +511,20 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612050749"></script>
-<script src="js/fdc.js?v=202612050749"></script>
-<script src="js/pit8253.js?v=202612050749"></script>
-<script src="js/tape.js?v=202612050749"></script>
-<script src="js/mz.js?v=202612050749"></script>
-<script src="js/sheath.js?v=202612050749"></script>
-<script src="js/basic2k.js?v=202612050749"></script>
-<script src="js/audio.js?v=202612050749"></script>
-<script src="js/font16.js?v=202612050749"></script>
-<script src="js/keymap.js?v=202612050749"></script>
-<script src="js/gamepad.js?v=202612050749"></script>
-<script src="js/store.js?v=202612050749"></script>
-<script src="js/state.js?v=202612050749"></script>
-<script src="js/ui.js?v=202612050749"></script>
+<script src="js/z80.js?v=202612050814"></script>
+<script src="js/fdc.js?v=202612050814"></script>
+<script src="js/pit8253.js?v=202612050814"></script>
+<script src="js/tape.js?v=202612050814"></script>
+<script src="js/mz.js?v=202612050814"></script>
+<script src="js/sheath.js?v=202612050814"></script>
+<script src="js/basic2k.js?v=202612050814"></script>
+<script src="js/audio.js?v=202612050814"></script>
+<script src="js/font16.js?v=202612050814"></script>
+<script src="js/keymap.js?v=202612050814"></script>
+<script src="js/gamepad.js?v=202612050814"></script>
+<script src="js/store.js?v=202612050814"></script>
+<script src="js/state.js?v=202612050814"></script>
+<script src="js/ui.js?v=202612050814"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
