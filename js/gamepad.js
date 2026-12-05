@@ -26,6 +26,18 @@
     if (own) for (const i in own) { if (own[i]) btn[i] = own[i]; else delete btn[i]; }
     return { shape: shape || 'wheel', dir: dirNames, btn };
   }
+  // a hat switch reported as an axis (a pad the browser does not know as "standard": Chrome on Windows gives a Bluetooth SNES pad's
+  //   cross as axes[9]): 8 steps from up, clockwise, -1 + 2/7 each; at rest about 1.29.  -> [up, down, left, right]
+  const HAT = [[1, 0, 0, 0], [1, 0, 0, 1], [0, 0, 0, 1], [0, 1, 0, 1], [0, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 1, 0]];
+  function hat(p) {
+    if (p.mapping === 'standard') return null;
+    for (let i = 4; i < p.axes.length; i++) {
+      const v = p.axes[i]; if (!(v >= -1.05 && v <= 1.05)) continue;
+      const k = Math.round((v + 1) * 3.5);
+      if (k >= 0 && k < 8 && Math.abs(v - (-1 + k * 2 / 7)) < 0.06) return HAT[k];
+    }
+    return null;
+  }
   // the pads (navigator.getGamepads()) -> { keys: Set of key names, start: Start is down }
   function read(pads, pl) {
     const keys = new Set(); let start = false, any = false;
@@ -35,6 +47,7 @@
       const b = i => !!(p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5)), ax = i => p.axes[i] || 0;
       let u = b(12), d = b(13), l = b(14), r = b(15);
       const x = ax(0), y = ax(1);
+      const h = hat(p); if (h) { u = u || !!h[0]; d = d || !!h[1]; l = l || !!h[2]; r = r || !!h[3]; }
       if (!(u || d || l || r)) { u = y < -DEAD; d = y > DEAD; l = x < -DEAD; r = x > DEAD; }
       if (pl.shape === 'lr') { u = d = false; }
       else if (pl.shape === 'cross' && (u || d) && (l || r)) {   // one direction at a time: the one the stick leans on more (a digital diagonal: left / right)
@@ -47,6 +60,6 @@
     }
     return { keys, start, any };
   }
-  g.MZGAMEPAD = { actions, plan, read };
+  g.MZGAMEPAD = { actions, plan, read, hat };
   if (typeof module !== 'undefined' && module.exports) module.exports = g.MZGAMEPAD;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
