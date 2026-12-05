@@ -4,6 +4,8 @@
 //   only; 'none'), sent as the arrows or the ten-key 8 2 4 6 as that pane does.  The buttons follow the keys of the same profile (the
 //   author's preset for the game, the player's own, or the standard ones): the action keys in the order SPACE, CR, then the rest as laid
 //   out, and A B X Y take them in turn (one action: all four fire it); L1 / L2 take the second, R1 / R2 the first.  Start = pause.
+//   Select held (2026-12-05): a shift for the player's own commands, nothing goes to the MZ while it is down:
+//   Select + L1 = quick save, Select + R1 = quick load (read: sel, save, load).
 (function (g) {
   'use strict';
   const DEAD = 0.5;   // stick: past half of its travel
@@ -40,7 +42,7 @@
   }
   // the pads (navigator.getGamepads()) -> { keys: Set of key names, start: Start is down }
   function read(pads, pl) {
-    const keys = new Set(); let start = false, any = false;
+    const keys = new Set(); let start = false, any = false, sel = false, save = false, load = false;
     for (const p of pads) {
       if (!p || !p.connected) continue;
       any = true;
@@ -57,8 +59,10 @@
       if (pl.shape !== 'none') { if (u) keys.add(pl.dir.u); if (d) keys.add(pl.dir.d); if (l) keys.add(pl.dir.l); if (r) keys.add(pl.dir.r); }
       for (const i in pl.btn) if (b(+i)) keys.add(pl.btn[i]);
       if (b(9)) start = true;
+      if (b(8)) { sel = true; if (b(4)) save = true; if (b(5)) load = true; }
     }
-    return { keys, start, any };
+    if (sel) keys.clear();
+    return { keys, start, any, sel, save, load };
   }
   g.MZGAMEPAD = { actions, plan, read, hat };
   if (typeof module !== 'undefined' && module.exports) module.exports = g.MZGAMEPAD;

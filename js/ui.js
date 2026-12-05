@@ -57,7 +57,7 @@
     auto = null; if ($('autoNote')) $('autoNote').hidden = true;
     setOskMode('');
     build(st, ipl); keysReset(); osk.clear(); syncKeys(); draw(); showDrives(); showTape(); showArt();
-    running = true; last = performance.now(); runMs = 0; autoAt = 0;
+    running = true; last = performance.now(); runMs = 0; autoAt = 0; wakeSync();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
     canvas.focus();
   }
@@ -120,11 +120,33 @@
   //   dots).  Only a small shrink (at most 15 %) is taken; when a phone's screen is, say, 1.8 times 640, it stays as it is.
   function snapWidth() {
     const wrap = $('screenWrap'), dpr = window.devicePixelRatio || 1;
-    wrap.style.width = '';
+    wrap.style.width = ''; canvas.style.width = '';
+    if (fsEl() === wrap) {   // 全画面: the whole screen, the picture as big as it goes (whole multiples when 整数倍 is on)
+      const ar = set.dots ? 16 / 10 : 4 / 3, cw = Math.min(window.innerWidth, window.innerHeight * ar), phys = cw * dpr, n = Math.floor(phys / 640 + 1e-6);
+      canvas.style.width = (set.crisp && n >= 1 && n * 640 >= phys * 0.85 ? n * 640 / dpr : cw) + 'px';
+      return;
+    }
     if (!set.crisp) return;
     const r = wrap.getBoundingClientRect(), phys = r.width * dpr, n = Math.floor(phys / 640 + 1e-6);
     if (n >= 1 && n * 640 >= phys * 0.85 && n * 640 < phys - 0.5) wrap.style.width = (n * 640 / dpr) + 'px';
   }
+  // ---- 全画面 (2026-12-05): the MZ's screen alone over the whole display (PC, Android, iPad; not the iPhone, whose Safari
+  //   has no full screen for a page: there, ホーム画面に追加 gives the most room).  Esc or the button again leaves it ----
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  const fsOk = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  function toggleFull() {
+    const w = $('screenWrap');
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else { const r = (w.requestFullscreen || w.webkitRequestFullscreen).call(w, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); }
+  }
+  function onFull() {
+    const on = fsEl() === $('screenWrap');
+    $('fsBtn').classList.toggle('on', on); $('fsBtn').title = on ? '全画面をやめる(Esc)' : '全画面(MZ の画面だけを大きく)';
+    // the toast inside the screen while it is full (outside it would not show)
+    const t = $('toast'); if (on) $('screenWrap').appendChild(t); else $('screenWrap').after(t);
+    fit(); canvas.focus();
+  }
+  document.addEventListener('fullscreenchange', onFull); document.addEventListener('webkitfullscreenchange', onFull);
   function fit() {
     snapWidth();
     const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -544,8 +566,8 @@
   //   and the screen keyboard still work at the same time.  Not read while paused or while a dialog is open; let go when the tab is hidden
   //   (the browser stops giving the pad then) or the pad is unplugged.  Start = pause / resume.
   const PADBTN = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [4, 'L1'], [5, 'R1']];
-  let gpNames = [], gpStart = false;
-  function padRelease() { if (gpad.size) { gpad.clear(); syncKeys(); } gpStart = false; }
+  let gpNames = [], gpStart = false, gpSave = false, gpLoad = false;
+  function padRelease() { if (gpad.size) { gpad.clear(); syncKeys(); } gpStart = gpSave = gpLoad = false; }
   function padPlan() {
     const prof = padProfile(), n = padNum();
     return MZGAMEPAD.plan(padCells(prof.p), prof.p.pad || 'wheel', n ? { u: 'テ8', d: 'テ2', l: 'テ4', r: 'テ6' } : { u: '↑', d: '↓', l: '←', r: '→' }, prof.from === 'default', set.gpMap);
@@ -559,18 +581,40 @@
     const dbg = $('gpDebug'); if (dbg && dbg.offsetParent) dbg.textContent = pads.filter(p => p && p.connected).map(p => p.mapping + ' btn[' + p.buttons.map((b, i) => b.pressed ? i : '').filter(x => x !== '') + '] axes[' + p.axes.map(a => a.toFixed(2)) + ']').join(' | ');
     if (r.start && !gpStart) togglePause();
     gpStart = r.start;
+    // Select + L1 / R1: quick save / load (on the press; the load without a question: two buttons held is no slip)
+    if (r.save && !gpSave && running) saveSlot('q');
+    if (r.load && !gpLoad && running) loadSlot('q');
+    gpSave = r.save; gpLoad = r.load;
     const want = new Set(); if (!paused) for (const n of r.keys) if (nameToRB[n] !== undefined) want.add(nameToRB[n]);
     let ch = want.size !== gpad.size; for (const rb of want) if (!gpad.has(rb)) ch = true;
     if (ch) { gpad.clear(); for (const rb of want) gpad.add(rb); syncKeys(); }
   }
+  // the screen kept on (2026-12-05): with a pad nobody touches the screen, and the phone / PC dims and locks it in the middle
+  //   of a game.  Asked for while a pad is connected, the MZ runs (not paused) and the page is in view; the browser lets
+  //   it go by itself when the page is hidden.  (Screen Wake Lock: Chrome, Edge, Safari 16.4+; elsewhere nothing happens)
+  let wake = null, wakeBusy = false;
+  async function wakeSync() {
+    if (!navigator.wakeLock || wakeBusy) return;
+    const want = !!(gpNames.length && running && !paused && !document.hidden);
+    if (want === !!wake) return;
+    wakeBusy = true;
+    try {
+      if (want) { const w = await navigator.wakeLock.request('screen'); w.addEventListener('release', () => { if (wake === w) { wake = null; wakeSync(); } }); wake = w; }
+      else { const w = wake; wake = null; await w.release(); }
+    } catch (e) { /* not allowed now (battery saver ...): the next change asks again */ }
+    wakeBusy = false;
+    const now = !!(gpNames.length && running && !paused && !document.hidden);
+    if (now !== !!wake) setTimeout(wakeSync, now ? 5000 : 0);   // changed meanwhile, or refused: again (refused: in a while)
+  }
+  document.addEventListener('visibilitychange', wakeSync);
   function padStatus() {
     const el = $('gpStatus'); if (!el) return;
     el.textContent = gpNames.length ? '接続中: ' + gpNames.join(' / ') : '未接続(パッドをつないで、どれかのボタンを押すと見つかります)';
   }
-  window.addEventListener('gamepadconnected', e => { gpNames = [...new Set([...gpNames, e.gamepad.id.replace(/\s*\(.*$/, '').slice(0, 40)])]; padStatus(); flash('ゲームパッド接続: ' + e.gamepad.id.slice(0, 40)); });
+  window.addEventListener('gamepadconnected', e => { gpNames = [...new Set([...gpNames, e.gamepad.id.replace(/\s*\(.*$/, '').slice(0, 40)])]; padStatus(); flash('ゲームパッド接続: ' + e.gamepad.id.slice(0, 40)); wakeSync(); });
   window.addEventListener('gamepaddisconnected', e => {
     gpNames = [...navigator.getGamepads()].filter(p => p && p.connected && p.index !== e.gamepad.index).map(p => p.id.replace(/\s*\(.*$/, '').slice(0, 40));
-    padRelease(); padStatus(); flash('ゲームパッド切断');
+    padRelease(); padStatus(); flash('ゲームパッド切断'); wakeSync();
   });
   (function padUi() {   // 設定: which key each button sends (the default follows the game)
     const box = $('gpMap'); if (!box) return;
@@ -1708,7 +1752,7 @@
     keysReset(); osk.clear(); gpad.clear(); syncKeys();
     $('osk').querySelectorAll('.k.on').forEach(k => k.classList.remove('on'));
     last = performance.now();
-    showPause();
+    showPause(); wakeSync();
   }
   function togglePause() { if (mz && running) setPaused(!paused); }
   function showPause() {
@@ -1719,6 +1763,7 @@
     const k = $('osk').querySelector('.pausek'); if (k) { k.classList.toggle('pauseOn', paused); k.textContent = paused ? '▶' : '⏸'; }
   }
   $('pause').addEventListener('click', () => { togglePause(); canvas.focus(); });
+  $('fsBtn').hidden = !fsOk; $('fsBtn').addEventListener('click', toggleFull);
   // the … button (narrow screens only): shows / hides speed, save picture, machine and monitor
   $('moreBtn').addEventListener('click', () => {
     const bar = $('moreBtn').closest('.bar'); bar.classList.remove('volOpen'); const on = bar.classList.toggle('moreOpen');
