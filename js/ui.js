@@ -200,7 +200,7 @@
   function frame(now) {
     if (!running) { looping = false; return; }
     const dt = Math.min(now - last, 50); last = now;
-    if (paused) { if (mz.dirty) draw(); requestAnimationFrame(frame); return; }
+    if (paused) { pollPad(); if (mz.dirty) draw(); requestAnimationFrame(frame); return; }
     try {
       if (soundNow()) {
         if (!synced) { audio.resync(mz.cpu.t); synced = true; }
@@ -228,6 +228,7 @@
     if (mz.dirty) draw();
     checkGreen();
     if (mz.tape.playing || mz.tape.winding) { showTapePos(); showTapeState(); }
+    pollPad();
     if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); }
     requestAnimationFrame(frame);
   }
@@ -268,7 +269,7 @@
   //   Changing SHIFT and the key at one moment could land between BASIC's read of the SHIFT row and its read of the
   //   key's row ('_' for '0' right after '"', ':' as '*'; test/kb_race.js).  Characters needing another SHIFT wait for
   //   the older ones to finish (the oldest key held decides SHIFT).  The times are the MZ's own (cpu.t), so x N keeps it.
-  const keysDown = new Map(), osk = new Set(), oskTap = new Map();
+  const keysDown = new Map(), osk = new Set(), oskTap = new Map(), gpad = new Set();   // gpad: the keys of an external game controller (gamepad.js)
   //   TAP_CODES (カタカナひらがな, a Mac's かな: their keyup may never come) are let go at once and shown for TAP_HOLD.
   const SHIFT_LEAD = 0.02 * window.MZ.CPU_HZ, MIN_HOLD = 0.03 * window.MZ.CPU_HZ, KEY_GAP = 0.02 * window.MZ.CPU_HZ;
   const TAP_HOLD = 0.1 * window.MZ.CPU_HZ;
@@ -297,6 +298,7 @@
       mz.keys[e.k[0]] |= 1 << e.k[1]; if (e.seen === null) e.seen = t;
     }
     for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
+    for (const rb of gpad) mz.keys[rb >> 3] |= 1 << (rb & 7);
     for (const [rb, until] of oskTap) { if (t >= until) oskTap.delete(rb); else { mz.keys[rb >> 3] |= 1 << (rb & 7); pending = true; } }   // カナ / GRPH taps on the screen
     if (forceSlash && t < forceSlash) mz.keys[4] |= 1;   // '/' (row 4 bit 0) held at power on: the MZ-1R12
     if (forceC && t < forceC) mz.keys[4] |= 8;   // C (row 4 bit 3) held at power on: the tape (tapeNote)
@@ -343,8 +345,8 @@
     if (any) syncKeys();
   }
   const releaseAll = () => { for (const x of keysDown.values()) x.down = false; syncKeys(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
-  window.addEventListener('pagehide', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); padRelease(); } });
+  window.addEventListener('pagehide', () => { releaseAll(); padRelease(); });
   window.addEventListener('contextmenu', releaseAll);
   window.addEventListener('keydown', e => {
     if (e.isTrusted) releaseStale(e);
@@ -534,6 +536,54 @@
   }
   const padKey = k => typeof k === 'string' ? { k } : k;
   const padNum = () => { const n = padProfile().p.num; return n === undefined ? set.arrowNum : n; };
+
+  // ---- an external game controller (USB / Bluetooth pad, the Gamepad API; 2026-12-05) ----
+  //   The directions and buttons follow the "ゲーム" pane's profile of the game (padProfile: the player's own > the author's > standard), see
+  //   gamepad.js.  Own button map (set.gpMap: { 0: key name, ... }) goes over it.  The keys go in their own set (gpad), so the PC's keyboard
+  //   and the screen keyboard still work at the same time.  Not read while paused or while a dialog is open; let go when the tab is hidden
+  //   (the browser stops giving the pad then) or the pad is unplugged.  Start = pause / resume.
+  const PADBTN = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [4, 'L1'], [5, 'R1']];
+  let gpNames = [], gpStart = false;
+  function padRelease() { if (gpad.size) { gpad.clear(); syncKeys(); } gpStart = false; }
+  function padPlan() {
+    const prof = padProfile(), n = padNum();
+    return MZGAMEPAD.plan(padCells(prof.p), prof.p.pad || 'wheel', n ? { u: 'テ8', d: 'テ2', l: 'テ4', r: 'テ6' } : { u: '↑', d: '↓', l: '←', r: '→' }, prof.from === 'default', set.gpMap);
+  }
+  function pollPad() {
+    if (!navigator.getGamepads || !window.MZGAMEPAD) return;
+    const pads = [...navigator.getGamepads()];
+    if (!pads.some(p => p && p.connected)) { if (gpad.size) padRelease(); return; }
+    if (!mz || document.hidden || !$('dlg').hidden) { padRelease(); return; }
+    const r = MZGAMEPAD.read(pads, padPlan());
+    if (r.start && !gpStart) togglePause();
+    gpStart = r.start;
+    const want = new Set(); if (!paused) for (const n of r.keys) if (nameToRB[n] !== undefined) want.add(nameToRB[n]);
+    let ch = want.size !== gpad.size; for (const rb of want) if (!gpad.has(rb)) ch = true;
+    if (ch) { gpad.clear(); for (const rb of want) gpad.add(rb); syncKeys(); }
+  }
+  function padStatus() {
+    const el = $('gpStatus'); if (!el) return;
+    el.textContent = gpNames.length ? '接続中: ' + gpNames.join(' / ') : '未接続(パッドをつないで、どれかのボタンを押すと見つかります)';
+  }
+  window.addEventListener('gamepadconnected', e => { gpNames = [...new Set([...gpNames, e.gamepad.id.replace(/\s*\(.*$/, '').slice(0, 40)])]; padStatus(); flash('ゲームパッド接続: ' + e.gamepad.id.slice(0, 40)); });
+  window.addEventListener('gamepaddisconnected', e => {
+    gpNames = [...navigator.getGamepads()].filter(p => p && p.connected && p.index !== e.gamepad.index).map(p => p.id.replace(/\s*\(.*$/, '').slice(0, 40));
+    padRelease(); padStatus(); flash('ゲームパッド切断');
+  });
+  (function padUi() {   // 設定: which key each button sends (the default follows the game)
+    const box = $('gpMap'); if (!box) return;
+    const names = ['SPACE', 'CR', 'Z', 'X', 'C', 'V', 'P', 'SHIFT', 'テ0', 'テ5', 'テ9', '1', '2', '3', '4', '5', 'F1', 'F2'];
+    for (const [i, nm] of PADBTN) {
+      const lb = document.createElement('label'), sel = document.createElement('select');
+      sel.innerHTML = '<option value="">ゲームに合わせる</option><option value="-">なし</option>' + names.map(n => '<option>' + n + '</option>').join('');
+      sel.value = set.gpMap && i in set.gpMap ? (set.gpMap[i] || '-') : '';
+      sel.addEventListener('change', () => {
+        const m = Object.assign({}, set.gpMap); if (sel.value === '') delete m[i]; else m[i] = sel.value === '-' ? '' : sel.value;
+        set.gpMap = Object.keys(m).length ? m : undefined; saveSet();
+      });
+      lb.append(nm + ' ', sel); box.appendChild(lb);
+    }
+  })();
   // the key area is a grid of PAD_C columns x PAD_R rows (2026-12-03, the author: the number and the size of the keys free, in the
   //   space there is).  A key: { k, l, c, r, w, h } (column, row, width, height in cells; k 'PAUSE' = the ⏸ key).  The older profiles
   //   (rows: [[key, ...], ...], a key's w = its share of the row) are turned into cells when they are read, ⏸ at the end of the last row.
@@ -1650,7 +1700,7 @@
     if (paused === on) return;
     paused = on;
     if (on) { audio.stop(); synced = false; }
-    keysReset(); osk.clear(); syncKeys();
+    keysReset(); osk.clear(); gpad.clear(); syncKeys();
     $('osk').querySelectorAll('.k.on').forEach(k => k.classList.remove('on'));
     last = performance.now();
     showPause();
