@@ -305,10 +305,14 @@
   @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
     header { display: none; }
     main { padding: 0 8px 24px; max-width: none; }
-    #screenWrap, #screenWrap.dots, body.oskOn #screenWrap { width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6px) * 4 / 3)); margin-top: 3px; }
-    #screenWrap.dots, body.oskOn #screenWrap.dots { width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6px) * 16 / 10)); }
+    /* --lh: the height the screen may use.  100vh first (old Safari), then 100svh = the height with Safari's address bar /
+       toolbar showing, so that the screen is never cut by the bars and does not jump when they hide (2026-12-05) */
+    #screenWrap, #screenWrap.dots, body.oskOn #screenWrap { --lh: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); width: min(100%, calc(var(--lh) * 4 / 3)); margin-top: 3px; }
+    #screenWrap.dots, body.oskOn #screenWrap.dots { width: min(100%, calc(var(--lh) * 16 / 10)); }
+    @supports (height: 100svh) { #screenWrap, #screenWrap.dots, body.oskOn #screenWrap { --lh: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); } }
     #landOsk { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 6; right: calc(env(safe-area-inset-right) + 8px); top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; padding: 0; border-radius: 22px; opacity: .55; font-size: 20px; line-height: 1; }
     #landOsk:active, body.oskOn #landOsk { opacity: .95; }
+    html:has(body.oskOn), body.oskOn { overflow: hidden; }   /* the pad is laid over the screen: no page scrolling that would push the screen up */
     body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: calc(100dvh - 6px); overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 10px); background: none; pointer-events: none; }
     body.oskOn #osk.show > * { pointer-events: auto; }
     body.oskOn #osk.show .tabs { margin-bottom: 4px; }
@@ -503,19 +507,19 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612050538"></script>
-<script src="js/fdc.js?v=202612050538"></script>
-<script src="js/pit8253.js?v=202612050538"></script>
-<script src="js/tape.js?v=202612050538"></script>
-<script src="js/mz.js?v=202612050538"></script>
-<script src="js/sheath.js?v=202612050538"></script>
-<script src="js/basic2k.js?v=202612050538"></script>
-<script src="js/audio.js?v=202612050538"></script>
-<script src="js/font16.js?v=202612050538"></script>
-<script src="js/keymap.js?v=202612050538"></script>
-<script src="js/store.js?v=202612050538"></script>
-<script src="js/state.js?v=202612050538"></script>
-<script src="js/ui.js?v=202612050538"></script>
+<script src="js/z80.js?v=202612050638"></script>
+<script src="js/fdc.js?v=202612050638"></script>
+<script src="js/pit8253.js?v=202612050638"></script>
+<script src="js/tape.js?v=202612050638"></script>
+<script src="js/mz.js?v=202612050638"></script>
+<script src="js/sheath.js?v=202612050638"></script>
+<script src="js/basic2k.js?v=202612050638"></script>
+<script src="js/audio.js?v=202612050638"></script>
+<script src="js/font16.js?v=202612050638"></script>
+<script src="js/keymap.js?v=202612050638"></script>
+<script src="js/store.js?v=202612050638"></script>
+<script src="js/state.js?v=202612050638"></script>
+<script src="js/ui.js?v=202612050638"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

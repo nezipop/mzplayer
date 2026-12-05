@@ -179,6 +179,8 @@
   }
   reserveScreen();
   window.addEventListener('resize', reserveScreen);
+  // a phone turned sideways: back to the top so the screen is whole in view (it can be left scrolled by the portrait page)
+  if (window.matchMedia) matchMedia('(orientation: landscape)').addEventListener?.('change', e => { if (e.matches && matchMedia('(pointer: coarse)').matches) window.scrollTo(0, 0); });
   if (window.ResizeObserver) { new ResizeObserver(reserveScreen).observe(document.querySelector('header')); new ResizeObserver(reserveScreen).observe($('osk')); }   // (the keyboard's height differs per tab)
   new MutationObserver(reserveScreen).observe($('osk'), { attributes: true, attributeFilter: ['class'] });
   if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
