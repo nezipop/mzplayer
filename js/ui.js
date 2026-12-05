@@ -17,7 +17,17 @@
   const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5, autoSave: true },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
-  const saveSet = () => { if (resetting) return; try { localStorage.setItem(SETKEY, JSON.stringify(set)); } catch (e) { /* ignore */ } };
+  // each game's own settings (2026-12-05; see "each game's own settings" below): gsId = the game whose settings are on now,
+  //   gsBase = the player's own values under them (kept as the settings while the game's are on), gsApplying: being put in
+  let gsId = null, gsBase = null, gsApplying = false;
+  const GSKEY = 'mz2k-game-settings', GS_SET = ['monitor', 'scan', 'dots', 'gpMap'];
+  const saveSet = () => {
+    if (resetting) return;
+    if (gsId && !gsApplying) gsTouched();
+    const o = gsBase ? Object.assign({}, set) : set;
+    if (gsBase) for (const k of GS_SET) { if (gsBase[k] === undefined) delete o[k]; else o[k] = gsBase[k]; }
+    try { localStorage.setItem(SETKEY, JSON.stringify(o)); } catch (e) { /* ignore */ }
+  };
 
   // ---- what is loaded ----
   const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], sos: { mz2000: {}, mz80b: {} } };   // drive: { name, key, bytes }
@@ -252,7 +262,7 @@
     checkGreen();
     if (mz.tape.playing || mz.tape.winding) { showTapePos(); showTapeState(); }
     pollPad();
-    if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); }
+    if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); gsSwitch(padId); }
     requestAnimationFrame(frame);
   }
   function showMsg(html) { msg.innerHTML = html; msg.hidden = !html; }
@@ -630,6 +640,55 @@
       lb.append(nm + ' ', sel); box.appendChild(lb);
     }
   })();
+  // ---- each game's own settings (2026-12-05, the user's choice from the proposals): モニタ, 走査線, ドットの形, 速さ and the
+  //   pad's buttons, kept for one game (by MZ.gameId, as the "ゲーム" pane's keys) in localStorage (mz2k-game-settings).
+  //   When that game starts they are put on, and a note says so; when another program runs, the player's own come back.
+  //   While they are on, what is changed among them is kept for the game, not as the player's own (saveSet keeps gsBase).
+  //   設定: このゲームの設定として覚える / 忘れる.  Not the 機種 (changing it starts the machine again)
+  const gsAll = () => { try { return JSON.parse(localStorage.getItem(GSKEY) || '{}'); } catch (e) { return {}; } };
+  const gsSave = o => { try { localStorage.setItem(GSKEY, JSON.stringify(o)); } catch (e) { /* ignore */ } };
+  const gsNow = () => ({ monitor: set.monitor, scan: set.scan, dots: !!set.dots, speed, gpMap: set.gpMap ? Object.assign({}, set.gpMap) : undefined });
+  function gsTouched() { const a = gsAll(); a[gsId] = gsNow(); gsSave(a); }
+  function gpMapShow() {
+    const sels = $('gpMap') ? [...$('gpMap').querySelectorAll('select')] : [];
+    sels.forEach((sel, k) => { const i = PADBTN[k][0]; sel.value = set.gpMap && i in set.gpMap ? (set.gpMap[i] || '-') : ''; });
+  }
+  function gsPut(v) {   // through the controls' own handlers, so that the screen, the sound and the pad follow
+    gsApplying = true;
+    const pick = (id, val) => { const e = $(id); if (val !== undefined && e.value !== String(val)) { e.value = String(val); e.dispatchEvent(new Event('change')); } };
+    pick('monitor', v.monitor); pick('scan', v.scan); pick('speed', v.speed);
+    if ($('dots').checked !== !!v.dots) { $('dots').checked = !!v.dots; $('dots').dispatchEvent(new Event('change')); }
+    set.gpMap = v.gpMap ? Object.assign({}, v.gpMap) : undefined; gpMapShow();
+    gsApplying = false;
+  }
+  function gsSwitch(id) {
+    if (gsId) { const base = gsBase; gsId = null; gsPut(base); gsBase = null; saveSet(); }
+    const rec = id && gsAll()[id];
+    if (rec) {
+      gsBase = gsNow(); gsId = id; gsPut(rec);
+      flash('このゲーム用に覚えた設定にしました(' + gsWhat(rec) + ')');
+    }
+    gsShow();
+  }
+  const gsWhat = v => [{ color: 'カラー', green: 'グリーン' }[v.monitor], v.scan && v.scan !== 'off' ? '走査線 ' + { weak: '弱', strong: '強' }[v.scan] : '', v.dots ? '正方形のドット' : '',
+    v.speed && v.speed !== 1 ? '×' + v.speed : '', v.gpMap ? 'パッドのボタン' : ''].filter(Boolean).join('・');
+  function gsShow() {
+    const id = mz && mz.gameId, note = $('gsNote'); if (!note) return;
+    $('gsKeep').hidden = !id || gsId === id; $('gsForget').hidden = !(id && gsId === id);
+    note.textContent = !id ? 'ゲームが動いていないので、ゲームごとの設定は使えません(ゲームを始めると覚えられます)。'
+      : gsId === id ? softName() + ' 用に覚えた設定を使っています(' + (gsWhat(gsNow()) || '初めのまま') + ')。ここで変えた分も、このゲーム用に覚えます。'
+      : 'モニタ・走査線・ドットの形・速さ・パッドのボタンを、' + softName() + ' 用に覚えられます。';
+  }
+  $('gsKeep').addEventListener('click', () => {
+    const id = mz && mz.gameId; if (!id) return;
+    const a = gsAll(); a[id] = gsNow(); gsSave(a);
+    gsBase = gsNow(); gsId = id; gsShow(); flash('今の設定を、このゲーム用に覚えました');
+  });
+  $('gsForget').addEventListener('click', () => {
+    const id = gsId; if (!id) return;
+    const a = gsAll(); delete a[id]; gsSave(a);
+    const base = gsBase; gsId = null; gsPut(base); gsBase = null; saveSet(); gsShow(); flash('このゲーム用の設定を忘れて、いつもの設定に戻しました');
+  });
   // the key area is a grid of PAD_C columns x PAD_R rows (2026-12-03, the author: the number and the size of the keys free, in the
   //   space there is).  A key: { k, l, c, r, w, h } (column, row, width, height in cells; k 'PAUSE' = the ⏸ key).  The older profiles
   //   (rows: [[key, ...], ...], a key's w = its share of the row) are turned into cells when they are read, ⏸ at the end of the last row.
@@ -1063,9 +1122,37 @@
     if (bytes.length > 0x2b0 && bytes[0x1b] !== undefined && (bytes[0x1c] | bytes[0x1d] << 8 | bytes[0x1e] << 16) === bytes.length) return 'disk';
     return 'tape';
   }
+  // ---- a .zip (2026-12-05): the files inside are opened as if chosen one by one.  Only the kinds the player opens
+  //   (by their names: not a read-me, a picture or the Mac's __MACOSX); a disk game in parts goes into the drives in
+  //   the order of the names (DISK1, DISK2 ...).  With 入れる of a drive / the tape: only disks / only tapes ----
+  const ZIP_OPEN = /\.(d88|d77|2d|d20|dsk|mzt|mzf|m12|mtw|cas|wav|mti|obj|mz2ks|mze|dat|bin|mem|ram|rom)$/i;
+  const ZIP_DISK = /\.(d88|d77|2d|d20|dsk)$/i, ZIP_TAPE = /\.(mzt|mzf|m12|mtw|cas|wav|mti|obj)$/i;
+  async function unzip(list, kind) {
+    const out = [];
+    for (const f of list) {
+      const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+      if (!window.MZZip || !MZZip.isZip(head)) { out.push(f); continue; }
+      let ents;
+      try { ents = await MZZip.read(await readFile(f)); } catch (e) { await ask(f.name + ': ' + e.message, [{ label: 'OK', value: 1 }]); continue; }
+      const want = kind === 'disk' ? ZIP_DISK : kind === 'tape' ? ZIP_TAPE : ZIP_OPEN;
+      const base = n => n.split('/').pop();
+      const use = ents.filter(x => !/(^|\/)__MACOSX\//.test(x.name) && !/^\._/.test(base(x.name)) && want.test(x.name))
+        .sort((x, y) => base(x.name).localeCompare(base(y.name), 'ja', { numeric: true }));
+      if (!use.length) {
+        const sk = ents.skipped.filter(x => want.test(x.name));
+        await ask(f.name + ': ' + (sk.length ? '中のファイルを取り出せませんでした(' + sk.map(x => base(x.name) + ': ' + x.why).join('、') + ')。'
+          : 'この ZIP の中には、開けるファイル(' + (kind === 'disk' ? 'D88・DSK など' : kind === 'tape' ? 'MZT・WAV など' : 'ディスク・テープなど') + ')がありませんでした。'), [{ label: 'OK', value: 1 }]);
+        continue;
+      }
+      for (const x of use) out.push(new File([x.bytes], base(x.name)));
+    }
+    return out;
+  }
   async function openFiles(list, opt) {
     opt = opt || {};
     const tapes = [];
+    list = await unzip(list, opt.kind);
+    let drive = opt.drive;   // (a drive's 入れる: the first disk there, the rest into the free drives)
     for (const f of list) {
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
       if (kind === 'state') { await loadState(bytes); continue; }
@@ -1076,7 +1163,7 @@
         start(() => { mz.loadMze(bytes); mz.bootName = nm; });
         continue;
       }
-      if (kind === 'disk') await insertDisk(opt.drive !== undefined ? opt.drive : freeDrive(), f.name, bytes, false);
+      if (kind === 'disk') { await insertDisk(drive !== undefined ? drive : freeDrive(), f.name, bytes, false); drive = undefined; }
       else if (kind === 'wav' || kind === 'cas') {
         // a recording becomes MZT; a .cas BASIC's pulses cannot be found in (its own loader) goes in as the recording itself
         const w = kind === 'cas' ? Tape.casToWAV(bytes) : bytes, m = Tape.parseWAV(w);
@@ -1584,6 +1671,7 @@
     $('speed').classList.toggle('on', speed !== 1);
     audio.setSpeed(speed); synced = false;   // the sound starts again from now
     last = performance.now();
+    if (gsId && !gsApplying) gsTouched();
   });
   // the speaker picture: waves when the sound is on, a cross when it is off; the volume number follows the slider
   const SPK_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
@@ -1946,7 +2034,7 @@
     el.textContent = t + '大事なものはバックアップを書き出しておいてください。';
   }
   //   The backup: all of IndexedDB (ROMs, disks, states, last time's drives, the MZ-1R12) and the settings / keys / cards.
-  const LOCALS = [SETKEY, PADKEY, FOLDKEY];
+  const LOCALS = [SETKEY, PADKEY, FOLDKEY, GSKEY];
   $('backupOut').addEventListener('click', async () => {
     try {
       const entries = await Store.all(), local = {};
@@ -2028,7 +2116,7 @@
       for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
     }
-    showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit(); showKeep();
+    showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit(); showKeep(); gsShow();
     const a = set.autoSave && await Store.get('state:a');
     start(null, a ? { name: a.name, time: a.time } : null);
   })();

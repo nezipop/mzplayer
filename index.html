@@ -468,6 +468,7 @@
 
   <details class="card fold" id="foldSet">
     <summary><h2>設定</h2></summary>
+    <div class="bar" id="gsRow"><span id="gsNote" class="note"></span><button id="gsKeep" hidden>このゲームの設定として覚える</button><button id="gsForget" hidden>忘れる(いつもの設定に戻す)</button></div>
     <div class="bar">
       <label>PC のキーボード <select id="kb"><option value="jis">日本語配列(キーの位置で送る)</option><option value="us">英語配列(数字・記号は打った字のとおり)</option></select></label>
       <label><input type="checkbox" id="arrowNum"> 矢印キーをテンキー 8・2・4・6 として送る</label>
@@ -498,7 +499,7 @@
     <summary><h2>使い方</h2></summary>
     <p class="note">ディスク(D88・DSK)・テープ(MZT・MTW・録音の WAV)をブラウザで動かします。ROM はお手持ちのものを読み込んでください。BASIC のプログラムは、付属の 2K BASIC でも動きます。</p>
     <ol class="note" style="padding-left:1.4em">
-      <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。拡張子で見分けます:
+      <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。ZIP に入ったままでも開けます(中のディスク・テープなどを取り出します)。拡張子で見分けます:
         ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、EmuZ-2000 TF-Edition のステート = MZE(保存したときの続きから。機種は MZ-2200 になります)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
       <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには、音量の左のスピーカーのボタン)。ディスクがあればディスクから、無ければテープから起動します。狭い画面(スマホ)では、速さ・画面を画像で保存・機種・モニタは<b>…</b>のボタンの中に入っています。</li>
       <li><b>BASIC が要るソフト</b>: MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムのテープを開くと、「2K BASIC で動かしますか?」と聞きます。<b>2K BASIC</b> は、MZ-1Z001 と同じように動くように、このプレイヤーのために書いた BASIC です。押すと 2K BASIC を起動して、<code>LOAD</code>・<code>RUN</code> をプレイヤーが打ちます(BASIC のあとに機械語が続くテープもそのまま)。MZ-1Z002(カラーの BASIC)のプログラム(COLOR・CCOLOR・BOX・PAINT・CIRCLE を使うもの)は、<b>2K COLOR BASIC</b> で動かします。MZ-80B の BASIC(SB-5520)のプログラムは、<b>2K BASIC 80B</b> で動かします(MZ-80B に切り替えます)。「すぐに試せるもの」の BASIC の段(または ROM の欄の「BASIC」の「起動」「COLOR で起動」「80B で起動」)で、BASIC だけを起動することもできます。モニタのコマンド(<code>MON</code>)は、まだ使えません。お手持ちの BASIC で動かすときは、BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
@@ -512,6 +513,7 @@
       <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
       <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を画像で保存</b>で MZ の画面だけを PNG にできます(ゲームの途中をそのまま残すのは、下の「ステート」です)。</li>
       <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(欄の見出しにクイックの保存・読み込み。▶ で開くとスロット 3 つ。Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
+      <li><b>ゲームごとの設定</b>: ゲームを動かしている間に、設定の欄の「このゲームの設定として覚える」を押すと、モニタ・走査線・ドットの形・速さ・パッドのボタンをそのゲーム用に覚えます。次にそのゲームを始めると自動でその設定になり、ほかのソフトではいつもの設定に戻ります。「忘れる」で消せます。</li>
       <li><b>自動セーブ</b>: 遊んでいる間は 1 分ごとと、ほかのアプリやタブに移ったときに、ステートの「自動」に保存します。iPhone などでページが閉じられても、次に開いたとき始める画面の<b>続きから</b>で戻れます。<b>バックアップ</b>(ステートの欄)は、このブラウザに保存しているもの全部を 1 つのファイルにします。ブラウザのデータは、空きが足りないときやしばらく開かなかったときに消えることがあるので、大事なものは書き出しておいてください。</li>
       <li><b>PC のキーボード</b>は MZ のキーに対応させて送ります(対応は設定の「キーの対応」)。設定の「PC のキーボード」で、<b>日本語配列</b>(キーの位置のまま)か<b>英語配列</b>(数字・記号は打った字が MZ で出るように)を選べます。矢印キーをテンキーとして送る設定もあります(テンキーで動くゲームが多いため)。</li>
       <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「文字」= TAB・矢印・CLR・BREAK と英数字・記号(キーの下の小さい字は SHIFT で出る字)、「機能」= F1〜F10・TAB・SFT LOCK・CLR・BREAK・矢印・テンキー。テンキーの ENT は CR)。「文字」の面の SHIFT は次のキーを離すまで入ったまま(「ゲーム」の面のボタンは、どれも押している間だけ)。「文字」の面のカナ・GRPH は押すたびにオン・オフが切り替わります(どちらになっているかは MZ のソフトが覚えています)。カナ・GRPH を押すと、キーの字がカナ・グラフィック文字に変わります(小さい字は SHIFT といっしょのとき)。もう一度同じキー、ほかのモードのキー、SFT LOCK、CR でふだんの字に戻ります(BASIC の決まりと同じ。ゲームの中では合わないことがあります)。</li>
@@ -524,21 +526,22 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612051036"></script>
-<script src="js/fdc.js?v=202612051036"></script>
-<script src="js/pit8253.js?v=202612051036"></script>
-<script src="js/tape.js?v=202612051036"></script>
-<script src="js/mz.js?v=202612051036"></script>
-<script src="js/sheath.js?v=202612051036"></script>
-<script src="js/basic2k.js?v=202612051036"></script>
-<script src="js/audio.js?v=202612051036"></script>
-<script src="js/font16.js?v=202612051036"></script>
-<script src="js/keymap.js?v=202612051036"></script>
-<script src="js/gamepad.js?v=202612051036"></script>
-<script src="js/store.js?v=202612051036"></script>
-<script src="js/state.js?v=202612051036"></script>
-<script src="js/backup.js?v=202612051036"></script>
-<script src="js/ui.js?v=202612051036"></script>
+<script src="js/z80.js?v=202612051143"></script>
+<script src="js/fdc.js?v=202612051143"></script>
+<script src="js/pit8253.js?v=202612051143"></script>
+<script src="js/tape.js?v=202612051143"></script>
+<script src="js/mz.js?v=202612051143"></script>
+<script src="js/sheath.js?v=202612051143"></script>
+<script src="js/basic2k.js?v=202612051143"></script>
+<script src="js/audio.js?v=202612051143"></script>
+<script src="js/font16.js?v=202612051143"></script>
+<script src="js/keymap.js?v=202612051143"></script>
+<script src="js/gamepad.js?v=202612051143"></script>
+<script src="js/store.js?v=202612051143"></script>
+<script src="js/state.js?v=202612051143"></script>
+<script src="js/backup.js?v=202612051143"></script>
+<script src="js/zip.js?v=202612051143"></script>
+<script src="js/ui.js?v=202612051143"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
