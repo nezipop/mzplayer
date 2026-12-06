@@ -175,7 +175,7 @@ registerProcessor('mz-speaker', MZSpeaker);
     get rate() { return this.ctx ? this.ctx.sampleRate : 48000; }
     // must be called from a key press or a click (browsers allow sound only after one)
     start() {
-      if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
+      if (this.ctx) { if (this.ctx.state !== 'running') { this.ctx.resume().catch(() => {}); this.kick(); } return; }
       const AC = g.AudioContext || g.webkitAudioContext;
       if (!AC) { this.failed = true; return; }
       try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { this.failed = true; return; }
@@ -191,7 +191,14 @@ registerProcessor('mz-speaker', MZSpeaker);
         }).catch(() => this.fallback(done));
       } else this.fallback(done);
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      this.kick();
     }
+    // iOS Safari: a one-sample silent buffer started inside the gesture is what really unlocks the output
+    kick() {
+      try { const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate); s.connect(this.ctx.destination); s.start(0); } catch (e) {}
+    }
+    // true while the context was made but the browser keeps it silent (suspended / interrupted) -> try again at the next gesture
+    get locked() { return !!this.ctx && this.ctx.state !== 'running'; }
     fallback(done) {
       try {
         const sp = this.ctx.createScriptProcessor(1024, 0, 1);

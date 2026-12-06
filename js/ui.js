@@ -2129,6 +2129,10 @@
     if (after) { after(); after = null; }
   }
   window.addEventListener('pointerdown', go, true); window.addEventListener('keydown', go, true);
+  // iOS Safari allows sound only inside touchend / click (pointerdown is not enough), so the start tap alone may leave the
+  //   sound locked.  Until the context runs, every later gesture tries again (the mute setting is kept: only with sound on).
+  const relock = () => { if (set.sound && audio.locked) audio.start(); };
+  for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, relock, true);
 
   // ---- open: the ROMs and what was in the drives last time ----
   (async function () {
