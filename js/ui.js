@@ -554,6 +554,7 @@
     g260336d9: { name: 'TANUKI TUMBLE', num: true, pad: 'cross', keys: [{ k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }, { k: 'テ2', l: '蹴る', c: 0, r: 1, w: 2, h: 1 }, { k: 'SPACE', l: 'ジャンプ', c: 2, r: 1, w: 2, h: 1 }] },
     // ZEROLINE (the demo tape): it reads the arrows or the ten-key 8 2 4 6 (eight ways), fire = SPACE or Z, sweep = X (6 = sound, left out)
     //   (2026-12-05, drafted from the game's own help text; layout as XELA BLADE plus 一掃 under 撃つ)
+    g68f1e0eb: { name: 'ZEROLINE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: '一掃', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },   // V0.39 (the id comes from the tape body; V0.36 was g8ded1d83)
     g8ded1d83: { name: 'ZEROLINE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: '一掃', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
   };
   const PADKEY = 'mz2k-pads';
