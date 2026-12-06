@@ -14,7 +14,7 @@
 <title>MZ-2K Player — MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</title>
 <meta name="description" content="MZ-2K Player: シャープ MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM は手持ちのものを読み込む形。BASIC(MZ-1Z001)のプログラムは付属の 2K BASIC でも動く。">
 <style>
-  :root { --bg: #0e1013; --panel: #171a1f; --line: #2a2f37; --ink: #e8e8e8; --dim: #9aa3ad; --acc: #ffc94a; --on: #2f7d4f; }
+  :root { --bg: #0e1013; --panel: #171a1f; --line: #2a2f37; --ink: #e8e8e8; --dim: #9aa3ad; --acc: #7be0a0; --on: #2f7d4f; }
   * { box-sizing: border-box; }
   body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
   header { display: flex; align-items: baseline; gap: 4px 12px; padding: 6px 14px; flex-wrap: wrap; }
@@ -90,7 +90,7 @@
   .srow .acts button { padding: 4px 8px; font-size: 13px; }
   @media (max-width: 600px) { .srow { grid-template-columns: 96px 1fr; } .srow .acts { grid-column: 1 / -1; justify-content: flex-start; }
     .srow.empty { grid-template-columns: 96px 1fr auto; } .srow.empty .acts { grid-column: auto; } }
-  button:disabled { opacity: .45; cursor: default; }
+  button:disabled { opacity: .3; cursor: default; }   /* (fainter, 2026-12-06: a disabled button must not look like a pale ordinary one) */
   /* the sound button is a speaker picture; the volume number sits right of the slider */
   /* narrow screens (phones): speed / save picture / machine / monitor go behind the … button (2026-12-03, the user's choice A) */
   .moreBtn { display: none; min-width: 44px; }
@@ -124,8 +124,8 @@
     .row .acts { grid-column: 1 / -1; justify-content: flex-start; }
   }
   .state { display: inline-block; min-width: 3.5em; text-align: center; border-radius: 4px; padding: 0 6px; background: #2a2f37; font-size: 12px; }
-  .state.play { background: #2f6e9a; } .state.rec { background: #9a2f2f; }
-  #drop { position: fixed; inset: 0; background: rgba(40,80,140,.35); border: 4px dashed #8ab4ff; display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 10; }
+  .state.play { background: var(--on); } .state.rec { background: #9a2f2f; }
+  #drop { position: fixed; inset: 0; background: rgba(40,80,140,.35); border: 4px dashed var(--acc); display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 10; }
   body.dragging #drop { display: flex; }
   table.keys { border-collapse: collapse; font-size: 12px; }
   table.keys td { border: 1px solid #2a2f37; padding: 2px 6px; }
@@ -138,9 +138,9 @@
   button, select { touch-action: manipulation; }
   #osk .tabs { display: flex; gap: 6px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
   #osk .padTag { margin-left: auto; font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 9px; padding: 1px 8px; }
-  #osk .padTag.author { color: #9fd0ff; border-color: #3a5a7a; } #osk .padTag.own { color: #ffd98a; border-color: #7a6430; }
+  #osk .padTag.author { color: var(--acc); border-color: #3a7a55; } #osk .padTag.own { color: var(--ink); border-color: #5a6575; }
   #osk .editWrap { margin: -8px 0 20px; } #osk .editWrap .hint { font-size: 12px; color: var(--dim); margin-bottom: 6px; }
-  #osk.editing .pane.show { outline: 2px dashed #b8962f; outline-offset: 4px; border-radius: 8px; }
+  #osk.editing .pane.show { outline: 2px dashed var(--acc); outline-offset: 4px; border-radius: 8px; }
   #osk .tabs button { padding: 4px 10px; font-size: 13px; }
   #osk .hint { color: var(--dim); font-size: 12px; flex: 1 1 200px; }
   #osk .pane { display: none; } #osk .pane.show { display: block; }
@@ -162,9 +162,9 @@
   #osk .side { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
   #osk .side .k { height: auto; font-size: 14px; }
   #osk .side .k.vert { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; padding: 0; }
-  #osk .padEdit { margin-left: 0; } #osk .padEdit.on { background: #3a3218; border-color: #b8962f; }
+  #osk .padEdit { margin-left: 0; } #osk .padEdit.on { background: #173326; border-color: var(--acc); }
   #osk .padbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; } #osk .padbar select, #osk .padbar button { font-size: 13px; } #osk .padSz { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dim); } #osk .padSz input { width: 110px; }
-  #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); border-color: #2a2f37; } #osk .side.editing .k:not(.plus) { touch-action: none; } #osk .k.drag { z-index: 5; opacity: .85; border-color: #b8962f; }
+  #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); border-color: #2a2f37; } #osk .side.editing .k:not(.plus) { touch-action: none; } #osk .k.drag { z-index: 5; opacity: .85; border-color: var(--acc); }
   #padPick .szs { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; } #padPick .sz { display: flex; align-items: center; gap: 6px; } #padPick .sz b { min-width: 1.5em; text-align: center; } #padPick .sz button { min-width: 40px; }
   #padPick { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 21; }
   #padPick .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: calc(100% - 24px); max-width: 560px; max-height: calc(100% - 24px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
@@ -225,6 +225,9 @@
     #side .cols .row.rom { grid-template-columns: 118px 1fr; }
     #side .cols .row .acts { grid-column: 1 / -1; justify-content: flex-start; }
   }
+  /* plan C (2026-12-06): a little air round the screen; on a mouse PC the picture buttons carry their names */
+  #screenWrap { margin-top: 6px; } .bar.main { margin-top: 12px; }
+  input[type=range], input[type=checkbox] { accent-color: var(--acc); }
   .helpBtn { font-size: 13px; padding: 3px 10px; vertical-align: middle; margin-left: 6px; }
   code { background: #0e1013; padding: 0 4px; border-radius: 4px; }
   /* the speed list: a rabbit picture at its left (the number after it: ×1 ... ×16) */
@@ -374,6 +377,12 @@
     #osk .k { background: rgba(34,40,50,.72); }
     #osk .tabs button { background: rgba(34,40,50,.8); }
     #osk .k.on { background: rgba(47,125,79,.9); }
+  }
+  /* (last, so that it wins over the bar rules above) */
+  @media (min-width: 601px) and (pointer: fine) {
+    .bar.main button.iconBtn, .bar.main label.btn.iconBtn { width: auto; padding: 6px 10px; white-space: nowrap; flex: none; }
+    .bar.main .iconBtn .lbl { display: inline; margin-left: 6px; font-size: 13px; } .bar.main #shot .lbl { display: none; }
+    .bar.main #sound::after { content: '音'; margin-left: 6px; font-size: 13px; }
   }
 </style>
 </head>
@@ -574,22 +583,22 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612052119"></script>
-<script src="js/fdc.js?v=202612052119"></script>
-<script src="js/pit8253.js?v=202612052119"></script>
-<script src="js/tape.js?v=202612052119"></script>
-<script src="js/mz.js?v=202612052119"></script>
-<script src="js/sheath.js?v=202612052119"></script>
-<script src="js/basic2k.js?v=202612052119"></script>
-<script src="js/audio.js?v=202612052119"></script>
-<script src="js/font16.js?v=202612052119"></script>
-<script src="js/keymap.js?v=202612052119"></script>
-<script src="js/gamepad.js?v=202612052119"></script>
-<script src="js/store.js?v=202612052119"></script>
-<script src="js/state.js?v=202612052119"></script>
-<script src="js/backup.js?v=202612052119"></script>
-<script src="js/zip.js?v=202612052119"></script>
-<script src="js/ui.js?v=202612052119"></script>
+<script src="js/z80.js?v=202612060100"></script>
+<script src="js/fdc.js?v=202612060100"></script>
+<script src="js/pit8253.js?v=202612060100"></script>
+<script src="js/tape.js?v=202612060100"></script>
+<script src="js/mz.js?v=202612060100"></script>
+<script src="js/sheath.js?v=202612060100"></script>
+<script src="js/basic2k.js?v=202612060100"></script>
+<script src="js/audio.js?v=202612060100"></script>
+<script src="js/font16.js?v=202612060100"></script>
+<script src="js/keymap.js?v=202612060100"></script>
+<script src="js/gamepad.js?v=202612060100"></script>
+<script src="js/store.js?v=202612060100"></script>
+<script src="js/state.js?v=202612060100"></script>
+<script src="js/backup.js?v=202612060100"></script>
+<script src="js/zip.js?v=202612060100"></script>
+<script src="js/ui.js?v=202612060100"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
