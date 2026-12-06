@@ -14,7 +14,7 @@
   // the pause button's pictures: two bars while running, a triangle while paused
   const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg>';
   const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M7 5v14l12-7z"/></svg>';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5, autoSave: true },
+  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, padNum: true, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5, autoSave: true },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   // each game's own settings (2026-12-05; see "each game's own settings" below): gsId = the game whose settings are on now,
@@ -567,7 +567,7 @@
     return { p: PAD_DEFAULT, from: 'default' };
   }
   const padKey = k => typeof k === 'string' ? { k } : k;
-  const padNum = () => { const n = padProfile().p.num; return n === undefined ? set.arrowNum : n; };
+  const padNum = () => { const n = padProfile().p.num; return n === undefined ? set.padNum !== false : n; };
 
   // ---- an external game controller (USB / Bluetooth pad, the Gamepad API; 2026-12-05) ----
   //   The directions and buttons follow the "ゲーム" pane's profile of the game (padProfile: the player's own > the author's > standard), see
@@ -1163,7 +1163,16 @@
         start(() => { mz.loadMze(bytes); mz.bootName = nm; });
         continue;
       }
-      if (kind === 'disk') { await insertDisk(drive !== undefined ? drive : freeDrive(), f.name, bytes, false); drive = undefined; }
+      if (kind === 'disk' && !opt.kind && list.length === 1) {   // (2026-12-06, the user's choice) one disk opened by 開く / drag and drop: into drive 1 and started
+        if (running && mz && !mz.iplMode) {   // a program is running: do not end it without asking
+          const r = await ask('いま動いているものを終了して、「' + f.name + '」をドライブ 1 に入れて起動しますか?(自動セーブは残ります)', [{ label: '入れ替えて起動', value: 1 }]);
+          if (!r.value) continue;
+        }
+        await insertDisk(0, f.name, bytes, true);
+        if (!sosNoBoot(0, f.name)) { if (running) powerOn(); else start(); }
+        else sheathDiskNote(0, f.name);   // an S-OS disk the IPL cannot boot: the usual question
+      }
+      else if (kind === 'disk') { await insertDisk(drive !== undefined ? drive : freeDrive(), f.name, bytes, false); drive = undefined; }
       else if (kind === 'wav' || kind === 'cas') {
         // a recording becomes MZT; a .cas BASIC's pulses cannot be found in (its own loader) goes in as the recording itself
         const w = kind === 'cas' ? Tape.casToWAV(bytes) : bytes, m = Tape.parseWAV(w);
@@ -1195,7 +1204,14 @@
     tapes.sort((x, y) => isProg(x) - isProg(y));
     if (tapes.length) insertTape(tapes, !!opt.append);
   }
-  function freeDrive() { const i = media.drives.findIndex(d => !d); return i < 0 ? 0 : i; }
+  // the first free drive among those shown (drives 3 and 4 only with the setting on)
+  function freeDrive() { const i = media.drives.slice(0, set.drives4 ? 4 : 2).findIndex(d => !d); return i < 0 ? 0 : i; }
+  // an S-OS data disk in drive i (files in S-OS's directory, no IPL record): the IPL cannot boot it
+  function sosNoBoot(i, name) {
+    const t = new window.MZ({ model: set.model, seed: 1 }); t.fdc.insert(i, media.drives[i].bytes, name);
+    const n = t.sosDiskFiles(i), r0 = t.fdc.record(i, 0);
+    return !!n && !(r0[0] === 1 && String.fromCharCode(...r0.subarray(1, 6)) === 'IPLPR');
+  }
   async function insertDisk(i, name, bytes, quiet) {
     const key = Store.hash(bytes);
     const saved = await Store.get('disk:' + key);
@@ -1591,7 +1607,7 @@
   $('model').value = set.model; $('monitor').value = set.monitor; showArt();
   $('kb').value = set.kb; $('kb').addEventListener('change', e => { set.kb = e.target.value; saveSet(); keysReset(); syncKeys(); keyTable(); });
   $('autoSave').checked = set.autoSave; $('autoSave').addEventListener('change', e => { set.autoSave = e.target.checked; saveSet(); });
-  $('arrowNum').checked = set.arrowNum; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('ejectStart').checked = set.ejectOnStart; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
+  $('arrowNum').checked = set.arrowNum; $('padNum').checked = set.padNum !== false; $('tapeFast').checked = set.tapeFast; $('dots').checked = set.dots; $('ejectStart').checked = set.ejectOnStart; $('crisp').checked = set.crisp; $('vwait').checked = set.vwait;
   $('screenWrap').classList.toggle('dots', set.dots);
   $('vol').value = Math.round(set.vol * 100);
   // 機種 from the menu (2026-12-04, the author: the game in the drive came back on the new machine, as if still running):
@@ -1604,6 +1620,7 @@
     if (running) { powerOn(); flashArt(3000); }
   });
   $('monitor').addEventListener('change', e => { set.monitor = e.target.value; delete set.monBefore80b; saveSet(); draw(); });
+  $('padNum').addEventListener('change', e => { set.padNum = e.target.checked; saveSet(); syncKeys(); rebuildOsk(); });
   $('arrowNum').addEventListener('change', e => { set.arrowNum = e.target.checked; saveSet(); syncKeys(); const sh = $('osk').classList.contains('show'); buildOsk(); $('osk').classList.toggle('show', sh); });
   $('tapeFast').addEventListener('change', e => { set.tapeFast = e.target.checked; saveSet(); });
   $('romAutoTape').checked = set.romAutoTape;
