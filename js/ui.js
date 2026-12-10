@@ -43,6 +43,7 @@
   // ---- what is loaded ----
   const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, mon80k: null, cg80k: null, mon700: null, cg700: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], demo: null, sos: Object.fromEntries(Models.IPL_FAMILIES.map(f => [f.id, {}])) };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
+  $('subtitle').querySelector('.tLong').textContent = Models.subtitle(); $('subtitle').querySelector('.tShort').textContent = Models.subtitle(true);   // the header's machines, from the table (index.html holds the same text; models_test checks it)
   $('model').innerHTML = Models.MENU.map(m => '<option value="' + m.id + '">' + m.name + '</option>').join('');   // the 機種 menu
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
   window.mzAudio = audio;   // for looking inside from the console

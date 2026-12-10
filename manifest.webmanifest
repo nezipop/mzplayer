@@ -1,7 +1,7 @@
 {
   "name": "MZ-2K Player",
   "short_name": "MZ-2K",
-  "description": "MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー",
+  "description": "MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

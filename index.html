@@ -11,8 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MZ-2K">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>MZ-2K Player — MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</title>
-<meta name="description" content="MZ-2K Player: シャープ MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM は手持ちのものを読み込む形。BASIC(MZ-1Z001)のプログラムは付属の 2K BASIC でも動く。">
+<title>MZ-2K Player — MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</title>
+<meta name="description" content="MZ-2K Player: シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM は手持ちのものを読み込む形。BASIC(MZ-1Z001)のプログラムは付属の 2K BASIC でも動く。">
 <style>
   :root { --bg: #0e1013; --panel: #171a1f; --line: #2a2f37; --ink: #e8e8e8; --dim: #9aa3ad; --acc: #7be0a0; --on: #2f7d4f; }
   * { box-sizing: border-box; }
@@ -20,6 +20,10 @@
   header { display: flex; align-items: baseline; gap: 4px 12px; padding: 6px 14px; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
   header h1 small { font-size: 12px; font-weight: normal; opacity: .75; margin-left: .4em; display: inline-block; }
+  /* the machines' names: the short form ('80K / 700 / ...', without 'MZ-') where the long one would push 使い方 to a second line
+     (one line from 670 px in Chrome; 700 leaves room for wider fonts).  Below 601 px the subtitle is hidden (phones). */
+  header h1 small .tShort { display: none; }
+  @media (max-width: 699px) { header h1 small .tLong { display: none; } header h1 small .tShort { display: inline; } }
   header small { color: var(--dim); font-size: 12px; line-height: 1.4; }
   main { max-width: 1320px; margin: 0 auto; padding: 0 12px 40px; }
   #screenWrap { position: relative; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -389,7 +393,7 @@
 </head>
 <body>
 <header>
-  <h1>MZ-2K Player <small>MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</small> <button id="helpBtn" class="helpBtn">使い方</button> <button id="whyBtn" class="helpBtn" aria-pressed="false" title="説明の文を出す / 隠す">?</button></h1>
+  <h1>MZ-2K Player <small id="subtitle"><span class="tLong">MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</span><span class="tShort">80K / 700 / 80B / 2000 / 2200 ブラウザプレイヤー</span></small> <button id="helpBtn" class="helpBtn">使い方</button> <button id="whyBtn" class="helpBtn" aria-pressed="false" title="説明の文を出す / 隠す">?</button></h1>
   <span id="pauseBadge" hidden>⏸ 一時停止中</span>
 </header>
 <main>
@@ -588,29 +592,29 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612102153"></script>
-<script src="js/fdc.js?v=202612102153"></script>
-<script src="js/pit8253.js?v=202612102153"></script>
-<script src="js/tape.js?v=202612102153"></script>
-<script src="js/models.js?v=202612102153"></script>
-<script src="js/mz.js?v=202612102153"></script>
-<script src="js/mz80k.js?v=202612102153"></script>
-<script src="js/mon80k.js?v=202612102153"></script>
-<script src="js/font80k.js?v=202612102153"></script>
-<script src="js/mon700.js?v=202612102153"></script>
-<script src="js/font700.js?v=202612102153"></script>
-<script src="js/mz700.js?v=202612102153"></script>
-<script src="js/sheath.js?v=202612102153"></script>
-<script src="js/basic2k.js?v=202612102153"></script>
-<script src="js/audio.js?v=202612102153"></script>
-<script src="js/font16.js?v=202612102153"></script>
-<script src="js/keymap.js?v=202612102153"></script>
-<script src="js/gamepad.js?v=202612102153"></script>
-<script src="js/store.js?v=202612102153"></script>
-<script src="js/state.js?v=202612102153"></script>
-<script src="js/backup.js?v=202612102153"></script>
-<script src="js/zip.js?v=202612102153"></script>
-<script src="js/ui.js?v=202612102153"></script>
+<script src="js/z80.js?v=202612102327"></script>
+<script src="js/fdc.js?v=202612102327"></script>
+<script src="js/pit8253.js?v=202612102327"></script>
+<script src="js/tape.js?v=202612102327"></script>
+<script src="js/models.js?v=202612102327"></script>
+<script src="js/mz.js?v=202612102327"></script>
+<script src="js/mz80k.js?v=202612102327"></script>
+<script src="js/mon80k.js?v=202612102327"></script>
+<script src="js/font80k.js?v=202612102327"></script>
+<script src="js/mon700.js?v=202612102327"></script>
+<script src="js/font700.js?v=202612102327"></script>
+<script src="js/mz700.js?v=202612102327"></script>
+<script src="js/sheath.js?v=202612102327"></script>
+<script src="js/basic2k.js?v=202612102327"></script>
+<script src="js/audio.js?v=202612102327"></script>
+<script src="js/font16.js?v=202612102327"></script>
+<script src="js/keymap.js?v=202612102327"></script>
+<script src="js/gamepad.js?v=202612102327"></script>
+<script src="js/store.js?v=202612102327"></script>
+<script src="js/state.js?v=202612102327"></script>
+<script src="js/backup.js?v=202612102327"></script>
+<script src="js/zip.js?v=202612102327"></script>
+<script src="js/ui.js?v=202612102327"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
