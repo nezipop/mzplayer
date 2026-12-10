@@ -146,7 +146,10 @@
       let i = 0; while (i < tr.fileEnd.length && tr.fileEnd[i] <= pos) i++;
       const f = tp.files[i]; if (!f || !f.header || f.attr !== 1) return false;
       tp.stop(this.cpu.t); tp.pos = tr.fileEnd[i]; tp.idx = 0; tp.idxStart = 0; tp.changed();
-      this.motor = false;
+      //   (the motor stays off: a cassette put in just now, by the page before the machine's next run, is taken as
+      //   already seen, or tapeSync would take it as PLAY pressed and turn the motor on under the program.  The page then
+      //   ran the program at the tape's fast speed, without sound, the tape starting and stopping at its end: 2026-12-10)
+      this.motor = false; this.tapeIn = tp.inserted;
       this.ram.set(f.header, 0x10F0);
       for (let k = 0; k < f.body.length; k++) { const a = (f.load + k) & 0xffff; if (a >= 0x1000 && a < 0xD000) this.ram[a] = f.body[k]; else this.cpu.m.wr(a, f.body[k]); }
       this.gameId = MZ80K.sig(f.body.subarray(0, 0x1000), Array.from(String(f.name), c => c.charCodeAt(0) & 255));
