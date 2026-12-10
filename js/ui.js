@@ -41,7 +41,7 @@
   };
 
   // ---- what is loaded ----
-  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, mon80k: null, cg80k: null, mon700: null, cg700: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], sos: Object.fromEntries(Models.IPL_FAMILIES.map(f => [f.id, {}])) };   // drive: { name, key, bytes }
+  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, mon80k: null, cg80k: null, mon700: null, cg700: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], demo: null, sos: Object.fromEntries(Models.IPL_FAMILIES.map(f => [f.id, {}])) };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
   $('model').innerHTML = Models.MENU.map(m => '<option value="' + m.id + '">' + m.name + '</option>').join('');   // the 機種 menu
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
@@ -299,7 +299,7 @@
     checkGreen();
     if (mz.tape.playing || mz.tape.winding) { showTapePos(); showTapeState(); }
     pollPad();
-    if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; padEdit = false; rebuildOsk(); gsSwitch(padId); }
+    if ((mz.gameId || null) !== padId) { padId = mz.gameId || null; demoCarry(padId); padEdit = false; rebuildOsk(); gsSwitch(padId); }
     requestAnimationFrame(frame);
   }
   function showMsg(html) { msg.innerHTML = html; msg.hidden = !html; }
@@ -578,6 +578,31 @@
     el.addEventListener('selectstart', e => e.preventDefault());
     el.addEventListener('gesturestart', e => e.preventDefault());
   }
+  // the demos (the author's own games, in demo/): one list; the pictures in the strip are made from it (img/demo/, taken by tools/demo_thumbs.js).
+  //   To add a demo: put the file in demo/, a line here, and run the tool for its picture
+  //   (2026-12-10, the author: a new version of a demo just replaces its file) ver: the version shown on its card (optional);
+  //   ids: its game ids (MZ.gameId), the newest first.  A new version nearly always has a new id (the id is made from the
+  //   program's first 4 KB and its name): put the new one at the front and keep the old ones.  The author's pad (PAD_PRESETS,
+  //   under any of them), the player's own pad and settings and 続きから know the versions by these
+  const DEMOS = [
+    { disk: 'demo/XELABLADE.d88', name: 'XELA BLADE.d88', title: 'XELA BLADE', img: 'xela', ids: ['gdab811b8'] },
+    { disk: 'demo/WIREGATE.d88', name: 'WIREGATE.d88', title: 'WIREGATE', img: 'wiregate', ids: ['gc9d8824f'] },
+    { disk: 'demo/LIMITOVER.d88', name: 'LIMIT OVER.d88', title: 'LIMIT OVER', img: 'limitover', ids: ['g835734b9'] },
+    { disk: 'demo/LIEBEL.d88', name: 'リーベル戦記.d88', title: 'リーベル戦記', img: 'liebel', ids: ['g2c333eaf'] },
+    { tape: 'demo/TANUKI_TUMBLE.mzt', name: 'TANUKI_TUMBLE.mzt', title: 'TANUKI TUMBLE', img: 'tanuki', monitor: 'color', ids: ['g260336d9'] },
+    { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color', ver: 'V0.39', ids: ['g68f1e0eb', 'g8ded1d83'] },
+  ];
+  const demoOf = id => (id && DEMOS.find(d => d.ids && d.ids.includes(id))) || null;   // the demo a game id belongs to
+  const demoIds = id => { const d = demoOf(id); return d ? d.ids : id ? [id] : []; };   // that id and its other versions
+  // a game of an older or newer version of a demo starts: the player's own pad and settings kept under another version are
+  //   copied to it once (so a new version keeps them), unless it has its own already
+  function demoCarry(id) {
+    const ids = demoIds(id); if (ids.length < 2) return;
+    for (const [get, put] of [[padStore, padSave], [gsAll, gsSave]]) {
+      const o = get(); if (o[id]) continue;
+      const from = ids.find(x => x !== id && o[x]); if (from) { o[id] = JSON.parse(JSON.stringify(o[from])); put(o); }
+    }
+  }
   // ---- the keys of the "ゲーム" pane, for each game (2026-11-29) ----
   //   A profile: { num: true/false (the pad sends the ten-key 8 2 4 6 / the arrows; absent = the setting),
   //   pad: 'wheel' (default) / 'cross' (four buttons, no diagonals) / 'lr' (two buttons, left and right only) / 'none', rows: [[key, ...], ...] }
@@ -611,8 +636,7 @@
     g260336d9: { name: 'TANUKI TUMBLE', num: true, pad: 'cross', keys: [{ k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }, { k: 'テ2', l: '蹴る', c: 0, r: 1, w: 2, h: 1 }, { k: 'SPACE', l: 'ジャンプ', c: 2, r: 1, w: 2, h: 1 }] },
     // ZEROLINE (the demo tape): it reads the arrows or the ten-key 8 2 4 6 (eight ways), fire = SPACE or Z, sweep = X (6 = sound, left out)
     //   (2026-12-05, drafted from the game's own help text; layout as XELA BLADE plus 一掃 under 撃つ)
-    g68f1e0eb: { name: 'ZEROLINE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: '一掃', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },   // V0.39 (the id comes from the tape body; V0.36 was g8ded1d83)
-    g8ded1d83: { name: 'ZEROLINE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: '一掃', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
+    g68f1e0eb: { name: 'ZEROLINE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: '一掃', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },   // V0.39 (V0.36 was g8ded1d83: DEMOS ids)
   };
   const PADKEY = 'mz2k-pads';
   const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
@@ -621,7 +645,8 @@
   function padProfile() {
     const own = padId && padStore()[padId];
     if (own) return { p: own, from: 'own' };
-    if (padId && PAD_PRESETS[padId]) return { p: PAD_PRESETS[padId], from: 'author' };
+    const pre = demoIds(padId).map(x => PAD_PRESETS[x]).find(Boolean);   // (a version's preset serves its other versions)
+    if (pre) return { p: pre, from: 'author' };
     return { p: isK() ? PAD_DEFAULT_80K : PAD_DEFAULT, from: 'default' };
   }
   const padKey = k => typeof k === 'string' ? { k } : k;
@@ -1329,7 +1354,7 @@
   async function insertDisk(i, name, bytes, quiet) {
     const key = Store.hash(bytes);
     const saved = await Store.get('disk:' + key);
-    media.drives[i] = { name, key, bytes: saved ? new Uint8Array(saved) : bytes, orig: bytes, saved: !!saved };
+    media.drives[i] = { name, key, bytes: saved ? new Uint8Array(saved) : bytes, orig: bytes, saved: !!saved }; media.demo = null;
     if (mz) mz.fdc.insert(i, media.drives[i].bytes, name);
     saveSession(); showDrives();
     if (!quiet && i === 0 && mz && running) { /* a new boot disk: the user presses IPL reset or power */ }
@@ -1337,12 +1362,14 @@
   }
   // all the disks and the tape out (the BASIC buttons use it, so that what a game left in the drives does not get in the way)
   function ejectAllMedia() {
+    media.demo = null;
     for (let i = 0; i < 4; i++) if (media.drives[i]) { media.drives[i] = null; if (mz) mz.fdc.eject(i); }
     media.tape = []; if (mz) mz.tape.eject(); saveSession(); showDrives(); showTape();
   }
-  function ejectDisk(i) { media.drives[i] = null; if (mz) mz.fdc.eject(i); saveSession(); showDrives(); }
+  function ejectDisk(i) { media.drives[i] = null; media.demo = null; if (mz) mz.fdc.eject(i); saveSession(); showDrives(); }
   function insertTape(list, append) {
     if (!append) media.tape = [];
+    media.demo = null;
     media.tape.push(...list);
     if (mz) { mz.tape.load(list[0].bytes, append); for (let k = 1; k < list.length; k++) mz.tape.load(list[k].bytes, true); }
     saveSession(); showTape();
@@ -1671,7 +1698,7 @@
   // what was in the drives last time
   function saveSession() {
     if (resetting) return;
-    Store.put('session', { drives: media.drives.map(d => d && { name: d.name, key: d.key, orig: d.orig }), tape: media.tape });
+    Store.put('session', { drives: media.drives.map(d => d && { name: d.name, key: d.key, orig: d.orig }), tape: media.tape, demo: media.demo || null });
   }
 
   // ---- the panels ----
@@ -1971,35 +1998,33 @@
     const r = await ask('拡張 SRAM の中身を消しますか?(元に戻せません)', [{ label: '消す', value: 1 }]); if (!r.value) return;
     sramCard().fill(0xff); await Store.del('ext:sram'); showSram();
   });
-  // the demos (the author's own games, in demo/): one list; the pictures in the strip are made from it (img/demo/, taken by tools/demo_thumbs.js).
-  //   To add a demo: put the file in demo/, a line here, and run the tool for its picture
-  const DEMOS = [
-    { disk: 'demo/XELABLADE.d88', name: 'XELA BLADE.d88', title: 'XELA BLADE', img: 'xela' },
-    { disk: 'demo/WIREGATE.d88', name: 'WIREGATE.d88', title: 'WIREGATE', img: 'wiregate' },
-    { disk: 'demo/LIMITOVER.d88', name: 'LIMIT OVER.d88', title: 'LIMIT OVER', img: 'limitover' },
-    { disk: 'demo/LIEBEL.d88', name: 'リーベル戦記.d88', title: 'リーベル戦記', img: 'liebel' },
-    { tape: 'demo/TANUKI_TUMBLE.mzt', name: 'TANUKI_TUMBLE.mzt', title: 'TANUKI TUMBLE', img: 'tanuki', monitor: 'color' },
-    { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color' },
-  ];
-  $('demoStrip').innerHTML = DEMOS.map((d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + '</span></button>').join('');
+  $('demoStrip').innerHTML = DEMOS.map((d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + (d.ver ? ' <small class="ver">' + d.ver + '</small>' : '') + '</span></button>').join('');
   // a demo: a disk goes into drive 1 (the other drives and the tape come out), or a tape goes in (the disks come out);
   //   the machine is the demo's (all MZ-2000 for now), and it starts from it (or the start screen asks for the tap first)
   //   resume: the auto save's { name, time }, offered on the start screen beside it (a reload keeps the #name)
+  //   (2026-12-10) the file is asked for with cache 'no-cache': the browser checks with the server each time (a short answer
+  //   when it is the same), so a new version of a demo shows at once, not after the server's 10 minutes of caching; offline,
+  //   the service worker's saved copy.  media.demo: the demo in the drive / tape (anything else going in or out clears it),
+  //   kept in the session, so that opening the page again without #name takes the demo afresh, not the old copy kept here
+  async function demoMedia(d) {
+    const r = await fetch(d.disk || d.tape, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status);
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const model = d.model || 'mz2000';
+    if (set.model !== model) setModel(model);
+    if (d.disk) {
+      for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+      media.tape = []; if (mz) mz.tape.eject(); showTape();
+      await insertDisk(0, d.name, bytes, true);
+    } else {
+      if (d.monitor && set.monitor !== d.monitor) { set.monitor = d.monitor; delete set.monBefore80b; $('monitor').value = set.monitor; saveSet(); }
+      for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+      insertTape([{ name: d.name, bytes }], false);
+    }
+    media.demo = demoKey(d); saveSession();
+  }
   async function playDemo(d, resume) {
     try {
-      const r = await fetch(d.disk || d.tape); if (!r.ok) throw new Error(r.status);
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      const model = d.model || 'mz2000';
-      if (set.model !== model) setModel(model);
-      if (d.disk) {
-        for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
-        media.tape = []; if (mz) mz.tape.eject(); showTape();
-        await insertDisk(0, d.name, bytes, true);
-      } else {
-        if (d.monitor && set.monitor !== d.monitor) { set.monitor = d.monitor; delete set.monBefore80b; $('monitor').value = set.monitor; saveSet(); }
-        for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
-        insertTape([{ name: d.name, bytes }], false);
-      }
+      await demoMedia(d);
       if (running) powerOn(); else start(null, resume || null, d.title);
     } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
   }
@@ -2124,7 +2149,7 @@
     try {
       draw();
       const { bytes, name } = await makeState();
-      await Store.put('state:' + id, { name, time: Date.now(), model: mz.model, thumb: thumb(), bytes });
+      await Store.put('state:' + id, { name, time: Date.now(), model: mz.model, gameId: mz.gameId || null, thumb: thumb(), bytes });
       keepAsk();
       flash((SLOTS.find(s => s[0] === id) || [0, ''])[1] + 'に保存しました');
       showStates();
@@ -2146,7 +2171,7 @@
     try {
       draw();
       const { bytes, name } = await makeState();
-      await Store.put('state:a', { name, time: Date.now(), model: mz.model, thumb: thumb(), bytes });
+      await Store.put('state:a', { name, time: Date.now(), model: mz.model, gameId: mz.gameId || null, thumb: thumb(), bytes });
       keepAsk();
       if (why !== 'hide') showStates();
     } catch (e) { /* the next one */ }
@@ -2184,6 +2209,7 @@
         if (d.orig) await Store.put('disk:' + d.key, bytes); else await Store.del('disk:' + d.key);
       }
       media.tape = (st.s.tape.src || []).map((b, i) => ({ name: (ex.tapeNames && ex.tapeNames[i]) || 'tape' + (i + 1) + '.mzt', bytes: b }));
+      const sdemo = demoOf(st.s.mz && st.s.mz.gameId); media.demo = sdemo ? demoKey(sdemo) : null;   // (a demo's state: the page opened again takes that demo afresh)
       saveSession();
       if (!running) { if (set.sound) audio.start(); showMsg(''); after = null; }
       powerOn(st, ipl);
@@ -2276,13 +2302,16 @@
   let after = null;
   // resume: the auto save left last time ({ name, time }); the start screen then offers 続きから beside the fresh start
   // title: the demo that is in (named on the start screen)
+  // the auto save is of an older version of a demo (its game id is not the newest of the demo's ids; 2026-12-10): said on 続きから.
+  //   The state holds the disk / tape it was made with, so it goes on in that version; a fresh start takes the new one
+  const resumeOld = r => { const d = r && demoOf(r.gameId); return !!(d && r.gameId !== d.ids[0]); };
   function start(then, resume, title) {
     if (running) { powerOn(); if (then) then(); return; }
     after = then || null;
     showArt();
     const t = title ? esc(title) + ' を' : '';
     showMsg('<div class="go"><b>▶ <span class="pc">クリックで' + t + '始める</span><span class="touch">タップで' + t + '始める</span></b><span class="pc">(どのキーでも始まります)</span>' +
-      (resume ? '<button id="resumeBtn" class="resume">続きから: ' + esc(resume.name) + '<small>' + esc(when(resume.time).slice(5, 16)) + ' の自動セーブ</small></button>' : '') + '</div>');
+      (resume ? '<button id="resumeBtn" class="resume">続きから: ' + esc(resume.name) + (resumeOld(resume) ? '(旧版)' : '') + '<small>' + esc(when(resume.time).slice(5, 16)) + ' の自動セーブ' + (resumeOld(resume) ? '・旧版のまま続きます' : '') + '</small></button>' : '') + '</div>');
     // (the finger: go() below takes it at pointerdown, as the screen cancels touchend and so the click; Enter / Space: the click)
     if (resume) $('resumeBtn').addEventListener('click', e => { e.stopPropagation(); if (e.detail === 0 && !running) { if (set.sound) audio.start(); loadSlot('a'); } });
   }
@@ -2330,12 +2359,17 @@
     if (s && !set.ejectOnStart) {   // (the setting 起動時にディスクとテープを外す: the drives start empty; the saved disk contents stay)
       for (let i = 0; i < 4; i++) { const d = s.drives && s.drives[i]; if (d && d.orig) await insertDisk(i, d.name, new Uint8Array(d.orig), true); }
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
+      media.demo = s.demo || null;
     }
     showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit(); showKeep(); gsShow();
     // a demo named in the address: it goes in, and the start screen names it (続きから too, if there is an auto save:
     //   a reload after clicking a demo keeps its #name, and must not lose the game played since)
-    const a = set.autoSave && await Store.get('state:a'), resume = a ? { name: a.name, time: a.time } : null;
+    const a = set.autoSave && await Store.get('state:a'), resume = a ? { name: a.name, time: a.time, gameId: a.gameId || null } : null;
     const un = urlName(), ud = un && demoByName(un);
+    // a demo left in the drive / tape last time: taken afresh (a new version replaces the copy kept here; offline with no
+    //   saved copy: the kept one stays)
+    const sd = !ud && media.demo && demoByName(media.demo);
+    if (sd) { try { await demoMedia(sd); } catch (e) { /* the copy kept here */ } }
     if (ud) { setDemoUrl(ud); await playDemo(ud, resume); return; }
     if (un) { flash('「' + un.slice(0, 40) + '」というデモはありません'); setDemoUrl(null); }
     start(null, resume);
