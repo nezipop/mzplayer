@@ -6,7 +6,9 @@
 //   SpeakerAudio: plays the samples in the browser (AudioWorklet; ScriptProcessor if there is none).
 (function (g) {
   'use strict';
-  const CPU_HZ = 4000000;
+  const Models = g.MZModels || (typeof require === 'function' ? require('./models.js').MZModels : null);
+  // the MZ's clock when none is given: the default model's (models.js).  The player sets the running machine's (setCpuHz)
+  const DEFAULT_HZ = Models.cpuHz(Models.DEFAULT);
 
   // For any program (not one player loop): the share of time the speaker was on is taken over sub-samples 4 times
   // as fine as the output, then a low-pass FIR (cut at about 0.4 x the output rate) keeps what is above half of the
@@ -24,8 +26,8 @@
     return h;
   }
   class SpeakerSampler {
-    constructor(rate) {
-      this.rate = rate; this.tps = CPU_HZ / rate;    // T states per sample
+    constructor(rate, cpuHz) {
+      this.rate = rate; this.tps = (cpuHz || DEFAULT_HZ) / rate;    // T states per sample
       this.sub = this.tps / OS; this.h = firTaps(0.4 / OS);
       this.ring = new Float64Array(TAPS); this.ri = 0; this.k = 0;
       this.level = 0; this.raw = false;              // raw: no DC blocker (for the checks)
@@ -171,6 +173,13 @@ registerProcessor('mz-speaker', MZSpeaker);
       this.active = false;                     // false: only follow the speaker, make no samples
       this.level = 0;
       this.stretch = null; this.speed = 1;     // x N: the samples go through the Stretcher
+      this.cpuHz = DEFAULT_HZ;                 // the clock of the machine whose T states write() and flush() get
+    }
+    // the machine's clock (models.js): a new one makes a new sampler (the player resyncs after a new machine anyway)
+    setCpuHz(hz) {
+      if (!hz || hz === this.cpuHz) return;
+      this.cpuHz = hz;
+      if (this.sampler) { this.sampler = new SpeakerSampler(this.ctx.sampleRate, hz); this.active = false; }
     }
     get rate() { return this.ctx ? this.ctx.sampleRate : 48000; }
     // must be called from a key press or a click (browsers allow sound only after one)
@@ -179,7 +188,7 @@ registerProcessor('mz-speaker', MZSpeaker);
       const AC = g.AudioContext || g.webkitAudioContext;
       if (!AC) { this.failed = true; return; }
       try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { this.failed = true; return; }
-      this.sampler = new SpeakerSampler(this.ctx.sampleRate); this.stretch = new Stretcher(this.ctx.sampleRate); this.stretch.setSpeed(this.speed);
+      this.sampler = new SpeakerSampler(this.ctx.sampleRate, this.cpuHz); this.stretch = new Stretcher(this.ctx.sampleRate); this.stretch.setSpeed(this.speed);
       const done = () => { this.ready = true; };
       if (this.ctx.audioWorklet && g.AudioWorkletNode) {
         const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));

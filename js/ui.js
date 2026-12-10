@@ -2,7 +2,10 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const Store = window.MZStore, KEYS = window.MZKEYS;
+  const Store = window.MZStore;
+  // the key matrix of the machine chosen (keymap.js): the MZ-80B / 2000 / 2200 one, the MZ-80K / 1200 one (2026-12-10) or the
+  //   MZ-700 one
+  let KEYS = window.MZKEYS;
   const canvas = $('screen'), ctx = canvas.getContext('2d');
   const src = document.createElement('canvas'); src.width = 640; src.height = 400;
   const sctx = src.getContext('2d'), img = sctx.createImageData(640, 400), out32 = new Uint32Array(img.data.buffer);
@@ -14,8 +17,16 @@
   // the pause button's pictures: two bars while running, a triangle while paused
   const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg>';
   const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M7 5v14l12-7z"/></svg>';
-  const set = Object.assign({ model: 'mz2000', monitor: 'color', arrowNum: false, padNum: true, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5, autoSave: true },
+  const Models = window.MZModels;   // the machines (models.js): names, families, clocks
+  const set = Object.assign({ model: Models.DEFAULT, monitor: 'color', arrowNum: false, padNum: true, kb: 'jis', tapeFast: true, romAutoTape: true, printer: false, sram: false, dots: false, crisp: true, ejectOnStart: false, scan: 'off', vwait: true, drives4: false, padSize: 136, padLeft: 0, sound: true, vol: 0.5, autoSave: true },
     (() => { try { return JSON.parse(localStorage.getItem(SETKEY) || '{}'); } catch (e) { return {}; } })());
+  set.model = Models.usable(set.model);   // (a model this page does not know: the default one; one not in the menu, MZ-1200: the MZ-80K)
+  const is80k = m => Models.core(m || set.model) === 'mz80k';   // the MZ-80K / MZ-1200 (mz80k.js)
+  const is700 = m => Models.core(m || set.model) === 'mz700';   // the MZ-700 (mz700.js)
+  //   the 80K line (both): the user's monitor ROM and character ROM, no IPL, no floppy, the tape started by the machine
+  const isK = m => is80k(m) || is700(m);
+  const keysFor = m => is700(m) && window.MZKEYS700 ? window.MZKEYS700 : is80k(m) && window.MZKEYS80K ? window.MZKEYS80K : window.MZKEYS;
+  KEYS = keysFor(set.model);
   let resetting = false;   // 初期に戻す: nothing more is kept from here until the page loads again
   // each game's own settings (2026-12-05; see "each game's own settings" below): gsId = the game whose settings are on now,
   //   gsBase = the player's own values under them (kept as the settings while the game's are on), gsApplying: being put in
@@ -30,8 +41,9 @@
   };
 
   // ---- what is loaded ----
-  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], sos: { mz2000: {}, mz80b: {} } };   // drive: { name, key, bytes }
+  const media = { drives: [null, null, null, null], tape: [], ipl: null, ipl80b: null, mon80k: null, cg80k: null, mon700: null, cg700: null, font: null, kanji: null, kdic: null, sram: null, lpt: [], sos: Object.fromEntries(Models.IPL_FAMILIES.map(f => [f.id, {}])) };   // drive: { name, key, bytes }
   let mz = null, running = false, speed = 1, last = 0, synced = false, paused = false;
+  $('model').innerHTML = Models.MENU.map(m => '<option value="' + m.id + '">' + m.name + '</option>').join('');   // the 機種 menu
   const audio = new window.SpeakerAudio(); audio.setVolume(set.vol);
   window.mzAudio = audio;   // for looking inside from the console
   // how far the sound is made ahead of what is heard (seconds).  The picture shows the newest state, so the sound comes
@@ -41,6 +53,7 @@
 
   // ---- the machine ----
   function build(st, ipl) {
+    if (isK()) return build80k(st);
     mz = new window.MZ({ model: set.model, planes: st ? st.meta.planes : undefined, ipl: st ? ipl : iplFor(set.model), vramWait: set.vwait, romAutoTape: set.romAutoTape, seed: (Date.now() & 0x7fffffff) | 1 });
     if (st) window.MZState.apply(mz, st);
     else {
@@ -59,13 +72,35 @@
     mz.onsram = () => sramWritten();
     window.mz = mz;
     // (window.mz: for looking inside from the console)
-    audio.stop(); audio.level = 0; synced = false;
+    audio.setCpuHz(mz.cpuHz); audio.stop(); audio.level = 0; synced = false;
+  }
+  // the MZ-80K / MZ-1200 / MZ-700: the user's monitor ROM and character ROM, from the family's ROM rows.  No monitor ROM:
+  //   they start with the player's own monitor (MZP-80K, SP-1002's entries: web/js/mon80k.js; MZP-700, the MZ-700's:
+  //   web/js/mon700.js)
+  const OWN = { mz80k: { mon: 'MZMON80K', font: 'MZFONT80K' }, mz700: { mon: 'MZMON700', font: 'MZFONT700' } };
+  const ownMonitor = f => OWN[f.id] && window[OWN[f.id].mon] ? window[OWN[f.id].mon].bytes() : null;
+  const ownMonName = f => OWN[f.id] && window[OWN[f.id].mon] ? window[OWN[f.id].mon].name : '';
+  //   and without a character ROM, they draw with the player's own characters (web/js/font80k.js, font700.js)
+  const ownFont = f => OWN[f.id] && window[OWN[f.id].font] ? window[OWN[f.id].font].bytes() : null;
+  function build80k(st) {
+    const f = Models.fam(set.model), Core = is700() ? window.MZ700 : window.MZ80K;
+    mz = new Core({ model: set.model, monitor: media[f.monSlot] || ownMonitor(f), cg: media[f.cgSlot] || ownFont(f), seed: (Date.now() & 0x7fffffff) | 1 });
+    if (st) window.MZState.apply(mz, st);
+    else if (media.tape.length) media.tape.forEach((t, i) => mz.tape.load(t.bytes, i > 0));
+    mz.tape.onsave = () => { $('tapeSave').disabled = false; };
+    mz.tape.onchange = () => showTape();
+    mz.onspeaker = (t, v) => audio.write(t, v);
+    window.mz = mz;
+    audio.setCpuHz(mz.cpuHz); audio.stop(); audio.level = 0; synced = false;
+    if (!media[f.monSlot] && !ownMonitor(f)) setTimeout(() => showMsg('<div class="romMissing">' + esc(Models.name(set.model)) + ' のモニター ROM(' + f.monName + '、4 KB)がまだありません。「開く」か ROM の欄から読み込むと、その ROM で起動します。</div>'), 0);
   }
   function powerOn(st, ipl) {
     if (!st) setPaused(false);
     greenSince = -1; greenCheckAt = 0; greenClosed = false; if (greenNote) greenNote.hidden = true;
     auto = null; if ($('autoNote')) $('autoNote').hidden = true;
     setOskMode('');
+    // (2026-12-10: the MZ-700's "no monitor ROM" note stayed on after switching to another machine, over its picture)
+    if (!msg.hidden && msg.querySelector('.romMissing')) showMsg('');
     build(st, ipl); keysReset(); osk.clear(); syncKeys(); draw(); showDrives(); showTape(); showArt();
     running = true; last = performance.now(); runMs = 0; autoAt = 0; wakeSync();
     if (!looping) { looping = true; requestAnimationFrame(frame); }
@@ -88,11 +123,15 @@
   // the machine (2026-12-02, the author: the MZ-80B's own monitor is green, so choosing the MZ-80B makes it green; going
   //   back to the MZ-2000 / 2200 brings back the monitor chosen before, unless it was changed while on the MZ-80B)
   function setModel(m) {
+    m = Models.usable(m);   // (a state or demo of the MZ-1200: the MZ-80K, the same machine to the program)
     if (m === set.model) return;
     const was = set.model;
     set.model = m; $('model').value = m;
-    if (m === 'mz80b' && was !== 'mz80b') { set.monBefore80b = set.monitor; set.monitor = 'green'; }
-    else if (was === 'mz80b' && m !== 'mz80b' && set.monBefore80b) { set.monitor = set.monBefore80b; delete set.monBefore80b; }
+    if (keysFor(m) !== KEYS) { KEYS = keysFor(m); buildNames(); keysReset(); if (mz) syncKeys(); keyTable(); rebuildOsk(); }
+    //   (models.js: a family's own monitor; the setting keeps its old name monBefore80b, as saved in browsers)
+    const own = Models.fam(m).monitor, wasOwn = Models.fam(was) ? Models.fam(was).monitor : null;
+    if (own && !wasOwn) { set.monBefore80b = set.monitor; set.monitor = own; }
+    else if (wasOwn && !own && set.monBefore80b) { set.monitor = set.monBefore80b; delete set.monBefore80b; }
     $('monitor').value = set.monitor;
     saveSet(); if (mz) draw();
     showArt();
@@ -107,10 +146,9 @@
   let artFlash = false, artTimer = 0;
   function showArt() {
     const a = $('machineArt'), wrap = $('screenWrap'), m = set.model;
-    const on = (!mz || artFlash) && !artMissing[m];
+    const on = (!mz || artFlash) && !artMissing[m] && !!Models.get(m).art;
     if (on) {
-      const url = 'img/machine/' + m + '.jpg';
-      if (a.dataset.model !== m) { a.dataset.model = m; a.src = url; a.alt = $('model').selectedOptions[0].textContent + ' のイラスト'; }
+      if (a.dataset.model !== m) { a.dataset.model = m; a.src = Models.get(m).art; a.alt = Models.name(m) + ' のイラスト'; }
     }
     a.hidden = !on; wrap.classList.toggle('art', on && !mz); a.classList.toggle('flash', on && !!mz);
   }
@@ -238,12 +276,12 @@
         if (audio.under > lastUnder) { lead = Math.min(LEAD_MAX, lead + 0.01); lastUnder = audio.under; calmSince = now; }
         else if (now - calmSince > 5000 && lead > LEAD_MIN) { lead = Math.max(LEAD_MIN, lead - 0.005); calmSince = now; }
         const need = Math.min(audio.rate * lead - audio.queued, audio.rate * 0.1);
-        if (need > 0) { mz.run(need * speed * window.MZ.CPU_HZ / audio.rate); audio.flush(mz.cpu.t); }
+        if (need > 0) { mz.run(need * speed * mz.cpuHz / audio.rate); audio.flush(mz.cpu.t); }
       } else {
         if (synced) { audio.stop(); synced = false; }
         const k = tapeRushing() ? Math.max(20, speed) : speed;
         // run in slices, and stop early if this frame is taking too long (a slow phone at x16)
-        const total = dt * (window.MZ.CPU_HZ / 1000) * k, slice = window.MZ.CPU_HZ / 100, t0 = performance.now();
+        const total = dt * (mz.cpuHz / 1000) * k, slice = mz.cpuHz / 100, t0 = performance.now();
         for (let done = 0; done < total; done += slice) {
           mz.run(Math.min(slice, total - done));
           if (performance.now() - t0 > 40) break;
@@ -271,7 +309,7 @@
   //   e.g. Inufuto's Aerial / MAZY, write 0Fh).  Drawn the real way, the green screen stays black and looks as if the
   //   file did not load.  When the green screen has been all black with bit 3 set for 3 s of the MZ's time, say so and
   //   offer the colour monitor.  Not on the MZ-80B (no such bit).  [閉じる] keeps it away until the next power on / reset.
-  const GREEN_NOTE_T = 3 * window.MZ.CPU_HZ;
+  const GREEN_NOTE_S = 3;   // seconds of the MZ's time
   let greenSince = -1, greenCheckAt = 0, greenClosed = false;
   const greenNote = $('greenNote');
   function greenDark() { for (let i = 0; i < out32.length; i++) if (out32[i] !== 0xff000000) return false; return true; }
@@ -279,10 +317,10 @@
   function checkGreen() {
     if (!(set.monitor === 'green' && !mz.is80b && (mz.f6 & 8) && !greenClosed)) { greenSince = -1; showGreenNote(false); return; }
     if (mz.cpu.t < greenCheckAt) return;
-    greenCheckAt = mz.cpu.t + window.MZ.CPU_HZ / 10;
+    greenCheckAt = mz.cpu.t + mz.cpuHz / 10;
     if (!greenDark()) { greenSince = -1; showGreenNote(false); return; }
     if (greenSince < 0) greenSince = mz.cpu.t;
-    if (mz.cpu.t - greenSince >= GREEN_NOTE_T) showGreenNote(true);
+    if (mz.cpu.t - greenSince >= GREEN_NOTE_S * mz.cpuHz) showGreenNote(true);
   }
   $('greenToColor').addEventListener('click', () => { set.monitor = 'color'; $('monitor').value = 'color'; saveSet(); showGreenNote(false); draw(); canvas.focus(); });
   $('greenClose').addEventListener('click', () => { greenClosed = true; showGreenNote(false); canvas.focus(); });
@@ -303,8 +341,10 @@
   //   the older ones to finish (the oldest key held decides SHIFT).  The times are the MZ's own (cpu.t), so x N keeps it.
   const keysDown = new Map(), osk = new Set(), oskTap = new Map(), gpad = new Set();   // gpad: the keys of an external game controller (gamepad.js)
   //   TAP_CODES (カタカナひらがな, a Mac's かな: their keyup may never come) are let go at once and shown for TAP_HOLD.
-  const SHIFT_LEAD = 0.02 * window.MZ.CPU_HZ, MIN_HOLD = 0.03 * window.MZ.CPU_HZ, KEY_GAP = 0.02 * window.MZ.CPU_HZ;
-  const TAP_HOLD = 0.1 * window.MZ.CPU_HZ;
+  //   (in T states of the machine running: models.js cpuHz)
+  const hz = () => mz ? mz.cpuHz : Models.cpuHz(set.model);
+  const SHIFT_LEAD = () => 0.02 * hz(), MIN_HOLD = () => 0.03 * hz(), KEY_GAP = () => 0.02 * hz();
+  const TAP_HOLD = () => 0.1 * hz();
   let charGapUntil = -Infinity;   // no character key before this T (KEY_GAP after the last one went)
   let shiftHold = null, keyPending = false;   // shiftHold = { want, until } after a character key has gone
   let shiftNow = false, shiftAt = -Infinity;   // the MZ's SHIFT as last set, and since when
@@ -316,38 +356,42 @@
     // keys let go: gone once they have shown for MIN_HOLD (a character key leaves its SHIFT for SHIFT_LEAD)
     for (const [code, e] of keysDown) {
       if (e.down) continue;
-      if (e.seen !== null && t - e.seen >= (e.tap ? TAP_HOLD : MIN_HOLD)) {
+      if (e.seen !== null && t - e.seen >= (e.tap ? TAP_HOLD() : MIN_HOLD())) {
         keysDown.delete(code);
-        if (e.c || e.q) charGapUntil = t + KEY_GAP;
-        if (e.c) shiftHold = { want: e.c[2], until: t + SHIFT_LEAD };
+        if (e.c || e.q) charGapUntil = t + KEY_GAP();
+        if (e.c) shiftHold = { want: e.c[2], until: t + SHIFT_LEAD() };
       }
       else pending = true;
     }
     mz.keys.fill(0);
+    const SH = KEYS.SHIFT, shOn = () => { mz.keys[SH[0]] |= 1 << SH[1]; }, shOff = () => { mz.keys[SH[0]] &= ~(1 << SH[1]); };
+    //   (an rb of 128 and up, or a key [row, bit, 1]: that key with the MZ's SHIFT, the MZ-80K's ↑ ← CLR INST)
+    const rbOn = rb => { if (rb >= 128) { rb -= 128; shOn(); } mz.keys[rb >> 3] |= 1 << (rb & 7); };
     let owner = null;
     for (const e of keysDown.values()) {
       if (e.c || e.q) { if (!owner) owner = e; continue; }
-      mz.keys[e.k[0]] |= 1 << e.k[1]; if (e.seen === null) e.seen = t;
+      mz.keys[e.k[0]] |= 1 << e.k[1]; if (e.k[2]) shOn(); if (e.seen === null) e.seen = t;
     }
-    for (const rb of osk) mz.keys[rb >> 3] |= 1 << (rb & 7);
-    for (const rb of gpad) mz.keys[rb >> 3] |= 1 << (rb & 7);
-    for (const [rb, until] of oskTap) { if (t >= until) oskTap.delete(rb); else { mz.keys[rb >> 3] |= 1 << (rb & 7); pending = true; } }   // カナ / GRPH taps on the screen
+    for (const rb of osk) rbOn(rb);
+    for (const rb of gpad) rbOn(rb);
+    for (const [rb, until] of oskTap) { if (t >= until) oskTap.delete(rb); else { rbOn(rb); pending = true; } }   // カナ / GRPH taps on the screen
     if (forceSlash && t < forceSlash) mz.keys[4] |= 1;   // '/' (row 4 bit 0) held at power on: the MZ-1R12
     if (forceC && t < forceC) mz.keys[4] |= 8;   // C (row 4 bit 3) held at power on: the tape (tapeNote)
-    if (auto && auto.key) { mz.keys[auto.key[0]] |= 1 << auto.key[1]; if (auto.key[2]) mz.keys[11] |= 4; }   // the player typing (autoStep)
+    if (auto && auto.key) { mz.keys[auto.key[0]] |= 1 << auto.key[1]; if (auto.key[2]) shOn(); }   // the player typing (autoStep)
     let shiftWant = null;
     if (shiftHold && t < shiftHold.until) { shiftWant = shiftHold.want; pending = true; }
     else { shiftHold = null; if (owner && owner.c) shiftWant = owner.c[2]; }
-    if (shiftWant !== null) { if (shiftWant) mz.keys[11] |= 4; else mz.keys[11] &= ~4; }   // the symbol's own SHIFT, whatever the PC's SHIFT is
-    const sh = !!(mz.keys[11] & 4);
+    if (shiftWant !== null) { if (shiftWant) shOn(); else shOff(); }   // the symbol's own SHIFT, whatever the PC's SHIFT is
+    const sh = !!(mz.keys[SH[0]] & (1 << SH[1]));
     if (sh !== shiftNow) { shiftNow = sh; shiftAt = t; }
     if (owner) {   // the oldest of the line only
       const kk = owner.c || owner.k;
-      if (owner.seen !== null || ((owner.q || (owner.c[2] === sh && t - shiftAt >= SHIFT_LEAD)) && t >= charGapUntil)) { mz.keys[kk[0]] |= 1 << kk[1]; if (owner.seen === null) owner.seen = t; }
+      if (owner.seen !== null || ((owner.q || (owner.c[2] === sh && t - shiftAt >= SHIFT_LEAD())) && t >= charGapUntil)) { mz.keys[kk[0]] |= 1 << kk[1]; if (owner.seen === null) owner.seen = t; }
       for (const e of keysDown.values()) if ((e.c || e.q) && (e !== owner || owner.seen === null)) { pending = true; break; }
     }
     keyPending = pending;
     // カナ / GRPH / SFT LOCK / CR as the MZ sees them pressed: the screen keyboard's labels (setOskMode)
+    if (KEYS !== window.MZKEYS) return;   // (the MZ-80K: no カナ / GRPH keys)
     const mk = (mz.keys[11] & 0x0b) | ((mz.keys[3] & 4) << 2), rise = mk & ~modeKeys; modeKeys = mk;
     if (rise) { let m = oskMode; if (rise & 8) m = m === 'kana' ? '' : 'kana'; if (rise & 1) m = m === 'grph' ? '' : 'grph'; if (rise & 0x12) m = ''; setOskMode(m); }
   }
@@ -429,7 +473,15 @@
   //   SFT LOCK or CR (as the BASIC's own rules; oskMode, followed in syncKeys from the keys the MZ sees).  After GRPH, the
   //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S)
   const nameToRB = {};
-  KEYS.NAMES.forEach((r, row) => r.forEach((n, bit) => { if (n && !(n in nameToRB)) nameToRB[n] = row * 8 + bit; }));
+  //   (rebuilt when the machine changes; the MZ-80K's keys made with SHIFT (KEYS.COMBO) are 128 + the key under them)
+  function buildNames() {
+    for (const k in nameToRB) delete nameToRB[k];
+    KEYS.NAMES.forEach((r, row) => r.forEach((n, bit) => { if (n && !(n in nameToRB)) nameToRB[n] = row * 8 + bit; }));
+    for (const n in (KEYS.COMBO || {})) nameToRB[n] = 128 + KEYS.COMBO[n][0] * 8 + KEYS.COMBO[n][1];
+    for (const k in OSK_SHIFTED) delete OSK_SHIFTED[k];
+    for (const c in KEYS.CHAR) { const [r, bit, sh] = KEYS.CHAR[c]; if (sh) OSK_SHIFTED[KEYS.NAMES[r][bit]] = c; }
+    if (KEYS === window.MZKEYS) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') OSK_SHIFTED[c] = c.toLowerCase();   // (not on the MZ-80K: its SHIFT + a letter is not a small letter)
+  }
   const STICKY = { SHIFT: 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
   const OSK_KANA = { '1': 'ヌ', '2': 'フ', '3': 'ア', '4': 'ウ', '5': 'エ', '6': 'オ', '7': 'ヤ', '8': 'ユ', '9': 'ヨ', '0': 'ワ',
     Q: 'タ', W: 'テ', E: 'イ', R: 'ス', T: 'カ', Y: 'ン', U: 'ナ', I: 'ニ', O: 'ラ', P: 'セ',
@@ -438,8 +490,7 @@
     '-': 'ホ', '^': 'ヘ', '\\': 'ヲ', '@': '゛', '[': '゜', ':': 'ケ', ']': 'ム', '?': 'ロ' };
   const OSK_KANA_S = { E: 'ィ', Z: 'ッ', '.': '。', '0': 'ヲ', '3': 'ァ', '4': 'ゥ', '5': 'ェ', '6': 'ォ', '7': 'ャ', '8': 'ュ', '9': 'ョ', '[': '「', ']': '」' };
   const OSK_SHIFTED = {};   // key name -> the character SHIFT makes (the letters: small letters)
-  for (const c in KEYS.CHAR) { const [r, bit, sh] = KEYS.CHAR[c]; if (sh) OSK_SHIFTED[KEYS.NAMES[r][bit]] = c; }
-  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') OSK_SHIFTED[c] = c.toLowerCase();
+  buildNames();
   // GRPH (2026-12-02, the author): the graphic character each key makes, and with SHIFT (MZ-1Z001 typed on the player:
   //   basic2k/tools/kmodes.json), drawn from the font in use (the player's own, or the font ROM loaded); none: blank
   const OSK_GRPH = {"/":131,"A":152,"B":136,"C":134,"D":154,"E":158,"F":155,"G":153,"H":128,"I":137,"J":144,"K":141,"L":143,"M":145,"N":148,"O":140,"P":139,"Q":151,"R":159,"S":150,"T":156,"U":138,"V":135,"W":149,"X":133,"Y":157,"Z":142,"?":129,",":255};
@@ -496,7 +547,7 @@
         held[n] = { used: false }; b.classList.add('on'); press(n, true); return;
       }
       for (const h in held) held[h].used = true;
-      if (TAPKEY[n] && !plain) { if (paused || !mz) return; oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD); syncKeys(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150); return; }
+      if (TAPKEY[n] && !plain) { if (paused || !mz) return; oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD()); syncKeys(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150); return; }
       b.classList.add('on'); press(n, true);
     });
     const up = e => {
@@ -535,6 +586,12 @@
   // (2026-12-01, the author: games do not need BREAK; it is on the 機能 face)
   // (2026-12-01, the author: games need SHIFT, not BREAK)
   const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'SHIFT', w: 2 }]] };
+  // the MZ-80K / MZ-1200 (2026-12-10, the author: its games move with the digit keys 8 2 4 6 and decide with SPACE, Z, X);
+  //   the MZ-700 the same buttons, its directions on its own cursor keys (the author, 2026-12-10)
+  const PAD_DEFAULT_80K = { rows: [[{ k: 'SPACE', w: 2 }, 'Z', 'X'], ['CR', { k: 'SHIFT', w: 2 }]] };
+  // the keys the pad's directions send: the ten-key 8 2 4 6 (the MZ-80K / 700: the digit keys 8 2 4 6, they have no ten-key) or the arrows
+  const dirKeys = () => padNum() ? (isK() ? { u: '8', d: '2', l: '4', r: '6' } : { u: 'テ8', d: 'テ2', l: 'テ4', r: 'テ6' }) : { u: '↑', d: '↓', l: '←', r: '→' };
+  const numName = () => isK() ? '数字キー' : 'テンキー';
   const PAD_PRESETS = {   // the author's own games (2026-11-29, the author's choice): the pad sends the ten-key in all of them
     // (2026-12-05, checked against what each game reads: one button per action; XELA BLADE fires on SPACE, CR, X and ten-key 9 alike,
     //   リーベル戦記 decides on SPACE, CR, Z and ten-key 0 alike, so the second 撃つ (CR) and the unlabelled CR / テ0 went)
@@ -565,10 +622,11 @@
     const own = padId && padStore()[padId];
     if (own) return { p: own, from: 'own' };
     if (padId && PAD_PRESETS[padId]) return { p: PAD_PRESETS[padId], from: 'author' };
-    return { p: PAD_DEFAULT, from: 'default' };
+    return { p: isK() ? PAD_DEFAULT_80K : PAD_DEFAULT, from: 'default' };
   }
   const padKey = k => typeof k === 'string' ? { k } : k;
-  const padNum = () => { const n = padProfile().p.num; return n === undefined ? set.padNum !== false : n; };
+  //   (the MZ-700: the arrows unless a game's keys say num; the setting is about the MZ-2000's ten-key)
+  const padNum = () => { const n = padProfile().p.num; return n === undefined ? !is700() && set.padNum !== false : n; };
 
   // ---- an external game controller (USB / Bluetooth pad, the Gamepad API; 2026-12-05) ----
   //   The directions and buttons follow the "ゲーム" pane's profile of the game (padProfile: the player's own > the author's > standard), see
@@ -578,9 +636,10 @@
   const PADBTN = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [4, 'L1'], [5, 'R1']];
   let gpNames = [], gpStart = false, gpSave = false, gpLoad = false;
   function padRelease() { if (gpad.size) { gpad.clear(); syncKeys(); } gpStart = gpSave = gpLoad = false; }
+  window.mzPadPlan = () => padPlan();   // (for looking inside from the console and the tests)
   function padPlan() {
     const prof = padProfile(), n = padNum();
-    return MZGAMEPAD.plan(padCells(prof.p), prof.p.pad || 'wheel', n ? { u: 'テ8', d: 'テ2', l: 'テ4', r: 'テ6' } : { u: '↑', d: '↓', l: '←', r: '→' }, prof.from === 'default', set.gpMap);
+    return MZGAMEPAD.plan(padCells(prof.p), prof.p.pad || 'wheel', dirKeys(), prof.from === 'default', set.gpMap);
   }
   function pollPad() {
     if (!navigator.getGamepads || !window.MZGAMEPAD) return;
@@ -757,6 +816,7 @@
   function padPick(title, cur, done, size) {   // size: { w, h, ok(w, h) } -> the width and height can be changed too
     const box = document.createElement('div'); box.id = 'padPick';
     const names = []; KEYS.NAMES.forEach(r => r.forEach(n => { if (n && !names.includes(n)) names.push(n); }));
+    for (const n in (KEYS.COMBO || {})) names.push(n);   // (the MZ-80K's ↑ ← CLR INST)
     names.unshift('PAUSE');
     box.innerHTML = '<div class="box"><p></p><div class="grid"></div><label>ボタンの文字 <input type="text" maxlength="6"></label><div class="szs"></div><div class="btns"></div></div>';
     box.querySelector('p').textContent = title;
@@ -835,15 +895,17 @@
     const tabBtn = (id, label) => { const t = document.createElement('button'); t.textContent = label; t.addEventListener('click', () => { for (const k in panes) panes[k].classList.toggle('show', k === id); tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); }); tabs.appendChild(t); return t; };
     const t1 = tabBtn('pad', 'ゲーム');
     // (2026-12-04) a mouse PC gets one face laid out as the real MZ-2000 keyboard (実機); a phone or tablet keeps 文字 / 機能
-    const tReal = tabBtn('real', '実機'); tReal.classList.add('tabReal'); tReal.addEventListener('click', fillRealGlyphs);
-    tabBtn('keys', '文字').classList.add('tabTouch'); tabBtn('fn', '機能').classList.add('tabTouch');
+    const k80 = isK();   // the MZ-80K / MZ-1200 / MZ-700 (2026-12-10): its own 文字 / 機能 faces everywhere, no 実機 face yet
+    if (!k80) { const tReal = tabBtn('real', '実機'); tReal.classList.add('tabReal'); tReal.addEventListener('click', fillRealGlyphs); }
+    const tk = tabBtn('keys', '文字'), tf = tabBtn('fn', '機能');
+    if (!k80) { tk.classList.add('tabTouch'); tf.classList.add('tabTouch'); }
     const prof = padProfile();
     // the explanation is shown only while editing (2026-11-29); a small tag says whose keys these are
     const editWrap = document.createElement('div'); editWrap.className = 'editWrap';
     if (padEdit) {
       const hint = document.createElement('div'); hint.className = 'hint';
       hint.textContent = '編集中: ボタンを押すと、キー・文字・大きさを選べます。ドラッグで動かせます。空いた ＋ でボタンを足します。' +
-        ({ wheel: '十字は ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', cross: '十字キーは ' + (padNum() ? 'テンキー 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? 'テンキー 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
+        ({ wheel: '十字は ' + (padNum() ? numName() + ' 8・2・4・6' : '矢印キー') + '。', cross: '十字キーは ' + (padNum() ? numName() + ' 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? numName() + ' 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
         { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
       editWrap.appendChild(hint);
     }
@@ -899,7 +961,7 @@
     const dp = document.createElement('div'); dp.className = 'dpad';
     dp.innerHTML = '<span class="u" style="left:50%;top:16%">▲</span><span class="d" style="left:50%;top:84%">▼</span><span class="l" style="left:16%;top:50%">◀</span><span class="r" style="left:84%;top:50%">▶</span>';
     let dir = '';
-    const dkeys = { u: () => padNum() ? 'テ8' : '↑', d: () => padNum() ? 'テ2' : '↓', l: () => padNum() ? 'テ4' : '←', r: () => padNum() ? 'テ6' : '→' };
+    const dkeys = { u: () => dirKeys().u, d: () => dirKeys().d, l: () => dirKeys().l, r: () => dirKeys().r };
     const setDir = nd => {
       for (const c of 'udlr') { const was = dir.includes(c), now = nd.includes(c); if (was !== now) press(dkeys[c](), now); }
       dir = nd; dp.className = 'dpad' + [...nd].map(c => ' on-' + c).join('');
@@ -980,6 +1042,7 @@
       }
     }
     pb.appendChild(side); pad.appendChild(pb); box.appendChild(pad);
+    if (k80) { (is700() ? buildOsk700 : buildOsk80)(box, panes, line); if (padEdit) box.insertBefore(editWrap, tabs.nextSibling); t1.click(); showPause(); return; }
     // the letters, digits and symbols (up to 10 keys a row), with their kana small; above them TAB, the arrows, CLR, BREAK
     const kp = document.createElement('div'); kp.className = 'pane kbPane'; panes.keys = kp;
     // the top row (2026-12-02, the author: BASIC needs SHIFT + BREAK and SHIFT + CLR, so these are on this face too;
@@ -1065,6 +1128,47 @@
     t1.click();
     showPause();
   }
+  // the MZ-80K / MZ-1200's 文字 / 機能 faces (2026-12-10): its own keys (keymap.js MZKEYS80K); ↑ ← CLR INST are its
+  //   SHIFT + ↓ → HOME DEL.  SHIFT shows what it makes small; no kana labels (its kana come from SML/CAP and the monitor)
+  function buildOsk80(box, panes, line) {
+    const kp = document.createElement('div'); kp.className = 'pane kbPane'; panes.keys = kp;
+    kp.appendChild(line(['↑', '↓', '←', '→', 'HOME', 'CLR', 'DEL', ['BREAK', 'BREAK', 1.4]]));
+    kanaLabels = true;
+    kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']));
+    kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
+    kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';']));
+    kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']));
+    kp.appendChild(line(['-', '=']));
+    kanaLabels = false;
+    kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], ['SML', 'SML/CAP', 1.5], ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
+    box.appendChild(kp);
+    const fp = document.createElement('div'); fp.className = 'pane kbPane'; panes.fn = fp;
+    fp.appendChild(line(['↑', '↓', '←', '→']));
+    fp.appendChild(line(['HOME', 'CLR', 'INST', 'DEL']));
+    fp.appendChild(line([['BREAK', 'BREAK', 1.5], ['SML', 'SML/CAP', 1.5], ['SHIFT', 'SHIFT', 1.5]]));
+    box.appendChild(fp);
+  }
+  // the MZ-700's 文字 / 機能 faces (2026-12-10): its own keys (keymap.js MZKEYS700): four cursor keys, HOME / CLR are SHIFT +
+  //   DEL / INST, 英数 switches the kana in the monitor, CTRL (no PC key for it), F1-F5
+  function buildOsk700(box, panes, line) {
+    const kp = document.createElement('div'); kp.className = 'pane kbPane'; panes.keys = kp;
+    kp.appendChild(line(['↑', '↓', '←', '→', 'HOME', 'CLR', 'DEL', ['BREAK', 'BREAK', 1.4]]));
+    kanaLabels = true;
+    kp.appendChild(line(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']));
+    kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
+    kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';']));
+    kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']));
+    kp.appendChild(line(['-', '=', '+', '*', ':', '@', '(', ')', '?']));
+    kanaLabels = false;
+    kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], ['英数', '英数', 1.5], ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
+    box.appendChild(kp);
+    const fp = document.createElement('div'); fp.className = 'pane kbPane'; panes.fn = fp;
+    fp.appendChild(line(['F1', 'F2', 'F3', 'F4', 'F5']));
+    fp.appendChild(line(['↑', '↓', '←', '→']));
+    fp.appendChild(line(['HOME', 'CLR', 'INST', 'DEL']));
+    fp.appendChild(line([['BREAK', 'BREAK', 1.5], ['CTRL', 'CTRL', 1.5], ['GRAPH', 'GRAPH', 1.5], ['英数', '英数', 1.5], ['SHIFT', 'SHIFT', 1.5]]));
+    box.appendChild(fp);
+  }
   buildOsk();
   $('landOsk').addEventListener('click', () => $('oskBtn').click());   // the floating button of a phone held sideways
   $('oskBtn').addEventListener('click', () => { const on = $('osk').classList.toggle('show'); $('oskBtn').classList.toggle('on', on); if (on) $('screenWrap').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
@@ -1075,7 +1179,8 @@
     for (let [code, rb] of Object.entries(KEYS.K)) {
       if (set.kb === 'us' && KEYS.US_CHAR_CODES.has(code)) continue;
       if (set.kb === 'us' && KEYS.US_KANA[code]) rb = KEYS.US_KANA[code];
-      const n = KEYS.NAMES[rb[0]][rb[1]]; (rev[n] = rev[n] || []).push(code.replace(/^Key|^Digit/, ''));
+      const n = rb[2] ? Object.keys(KEYS.COMBO).find(c => KEYS.COMBO[c][0] === rb[0] && KEYS.COMBO[c][1] === rb[1]) : KEYS.NAMES[rb[0]][rb[1]];
+      (rev[n] = rev[n] || []).push(code.replace(/^Key|^Digit/, ''));
     }
     let h = '';
     for (const n of Object.keys(rev)) h += '<tr><td>' + n + '</td><td>' + rev[n].join(', ') + '</td></tr>';
@@ -1116,7 +1221,11 @@
     if (/\.wav$/.test(n) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46)) return 'wav';   // RIFF (also .mti etc.)
     if (bytes.length === 131072 && /\.rom$|kan|1r13/.test(n)) return 'kanji';   // MZ-1R13's kanji ROM
     if (bytes.length === 16384 && /dic/.test(n)) return 'kdic';                 // and its dictionary
+    if (bytes.length === 4096 && window.MZ80K && MZ80K.monitorKind(bytes) === '80k') return 'mon80k';   // an MZ-80K monitor (SP-1002 ...)
+    if (bytes.length === 4096 && window.MZ80K && MZ80K.monitorKind(bytes) === '700') return 'mon700';   // an MZ-700 monitor (1Z-013A ...)
+    if (bytes.length === 4096 && (is700() || /font|cg|char/.test(n)) && !/\.(mzt|mzf|m12)$/.test(n)) return 'cg700';   // the MZ-700's character ROM (4 KB)
     if (bytes.length === 2048 && iplKind(bytes)) return 'ipl';
+    if (bytes.length === 2048 && is80k() && !/ipl|boot/.test(n)) return 'cg80k';   // on the MZ-80K: its character ROM
     if (bytes.length === 2048) return /font|cg|char/.test(n) ? 'font' : /ipl|boot/.test(n) ? 'ipl' : 'rom?';
     if (/\.(dat|bin|mem|ram)$/.test(n) && bytes.length <= 65536) return 'snap';
     if (bytes.length > 0x2b0 && bytes[0x1b] !== undefined && (bytes[0x1c] | bytes[0x1d] << 8 | bytes[0x1e] << 16) === bytes.length) return 'disk';
@@ -1156,10 +1265,11 @@
     let drive = opt.drive;   // (a drive's 入れる: the first disk there, the rest into the free drives)
     for (const f of list) {
       const bytes = await readFile(f), kind = opt.kind || kindOf(f.name, bytes);
+      if (kind === 'disk' && isK()) { flash('ディスクは ' + Models.name(set.model) + ' では使えないので、' + Models.name(Models.DEFAULT) + ' に切り替えました'); setModel(Models.DEFAULT); }
       if (kind === 'state') { await loadState(bytes); continue; }
       if (kind === 'backup') { await restoreBackup(bytes); return; }
       if (kind === 'mze') {   // EmuZ-2000 TF-Edition's state: MZ-2000 / MZ-2200 only
-        if (set.model === 'mz80b') setModel('mz2200');
+        if (Models.family(set.model) !== 'mz2000') setModel('mz2200');
         const nm = f.name.replace(/\.\w+$/, '');
         start(() => { mz.loadMze(bytes); mz.bootName = nm; });
         continue;
@@ -1189,10 +1299,12 @@
       else if (kind === 'sos') await setSos(f.name, bytes);
       else if (kind === 'obj') { const m = Tape.objToMZT(bytes, f.name); if (m) tapes.push({ name: f.name.replace(/\.\w+$/, '.mzt'), bytes: m }); else ask(f.name + ' は S-OS のファイル(.obj)の形になっていませんでした。', [{ label: 'OK', value: 1 }]); }
       else if (kind === 'tape') tapes.push({ name: f.name, bytes });
-      else if (kind === 'ipl' || kind === 'font' || kind === 'kanji' || kind === 'kdic') await setRom(kind, f.name, bytes);
+      else if (kind === 'ipl' || kind === 'font' || kind === 'kanji' || kind === 'kdic' || kind === 'mon80k' || kind === 'cg80k' || kind === 'mon700' || kind === 'cg700') await setRom(kind, f.name, bytes);
       else if (kind === 'rom?') {
-        const r = await ask(f.name + '(2 KB)はどちらの ROM ですか?', [{ label: 'IPL ROM', value: 'ipl' }, { label: '文字 ROM', value: 'font' }]);
+        const r = await ask(f.name + '(2 KB)はどちらの ROM ですか?', [{ label: 'IPL ROM', value: 'ipl' }, { label: '文字 ROM(2000 / 80B)', value: 'font' }, { label: '文字 ROM(80K / 1200)', value: 'cg80k' }]);
         if (r.value) await setRom(r.value, f.name, bytes);
+      } else if (kind === 'snap' && isK()) {
+        await ask(f.name + ': メモリの写しは、' + Models.name(set.model) + ' ではまだ読み込めません。', [{ label: 'OK', value: 1 }]);
       } else if (kind === 'snap') {
         const r = await ask(f.name + ': メモリの写しを読み込みます。始める番地(16 進)は?(MZ-80B の BASIC SB-5520 とプログラムの写しなら、BASIC の再開の入口 1300)', [{ label: '読み込む', value: 'ok' }], '0000');
         if (!r.value) continue;
@@ -1258,11 +1370,11 @@
     const name = f.name.trim();
     // 2K BASIC 80B (SB-5520's statements, 2026-12-02): SB-5520's programs start at 515Ch; on the MZ-80B a tape with
     //   another address (tools give 0 or 8021h) is taken as the MZ-80B's too, unless it is MZ-1Z001's / MZ-1Z002's
-    const for80b = !!window.MZBASIC2KB && (f.load === 0x515C || (set.model === 'mz80b' && f.load !== 0x545C && f.load !== 0x655C));
+    const for80b = !!window.MZBASIC2KB && (f.load === 0x515C || (Models.family(set.model) === 'mz80b' && f.load !== 0x545C && f.load !== 0x655C));
     if (for80b) {
       const r = await ask('「' + name + '」は MZ-80B の BASIC(SB-5520 など)のプログラムのようです。' +
         'プレイヤーに付いている 2K BASIC 80B(SB-5520 と同じように動く BASIC)で動かしますか?\n\n' +
-        '2K BASIC 80B を起動して、LOAD と RUN をプレイヤーが打ちます。' + (set.model !== 'mz80b' ? 'MZ-80B に切り替えます。' : '') +
+        '2K BASIC 80B を起動して、LOAD と RUN をプレイヤーが打ちます。' + (Models.family(set.model) !== 'mz80b' ? 'MZ-80B に切り替えます。' : '') +
         '\n\nお手持ちの BASIC で動かすときは「やめる」を押して、BASIC の MZT で起動してから LOAD・RUN と打ってください。', [{ label: '2K BASIC 80B で動かす', value: 1 }]);
       if (r.value) basic2kStart(name, '80b');
       return;
@@ -1275,14 +1387,14 @@
     const which = color ? '2K COLOR BASIC(MZ-1Z002 と同じように動く BASIC)' : '2K BASIC(MZ-1Z001 と同じように動く BASIC)';
     const r = await ask('「' + name + '」は MZ-2000 / MZ-2200 の BASIC(' + (color ? 'MZ-1Z002' : 'MZ-1Z001') + ')のプログラムのようです。' +
       'プレイヤーに付いている ' + which + 'で動かしますか?\n\n' +
-      (color ? '2K COLOR BASIC' : '2K BASIC') + ' を起動して、LOAD と RUN をプレイヤーが打ちます。' + (set.model === 'mz80b' ? 'MZ-2000 に切り替えます。' : '') +
+      (color ? '2K COLOR BASIC' : '2K BASIC') + ' を起動して、LOAD と RUN をプレイヤーが打ちます。' + (Models.family(set.model) !== 'mz2000' ? 'MZ-2000 に切り替えます。' : '') +
       '\n\nお手持ちの BASIC で動かすときは「やめる」を押して、BASIC の MZT で起動してから LOAD・RUN と打ってください。', [{ label: (color ? '2K COLOR BASIC' : '2K BASIC') + ' で動かす', value: 1 }]);
     if (r.value) basic2kStart(name, color);
   }
   function basic2kStart(name, color) {   // color: true = 2K COLOR BASIC, '80b' = 2K BASIC 80B (on the MZ-80B)
     const B = color === '80b' ? window.MZBASIC2KB : color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;
-    if (color === '80b') setModel('mz80b');
-    else if (set.model === 'mz80b') setModel('mz2000');
+    const fam = color === '80b' ? 'mz80b' : 'mz2000';   // (the 2K BASICs: 80B on the MZ-80B, the others on the MZ-2000)
+    if (Models.family(set.model) !== fam) setModel(Models.fam(fam).model);
     if (!name) ejectAllMedia();   // started by its own button (not to load a program from the tape): a clean machine
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
@@ -1309,7 +1421,7 @@
   //   loads the file and starts it; when it ends, SHEATH's monitor (#).
   async function sheathNote(name, f) {
     if (running && (mz.sos || !mz.iplMode)) return;
-    const real = !REAL_SOS ? '' : sosSystem(set.model) ? 'ROM の欄の S-OS(' + (set.model === 'mz80b' ? 'MZ-80B' : 'MZ-2000 / 2200') + ')' : sosDisk() ? 'ドライブ 1 の S-OS のディスク' : '';
+    const real = !REAL_SOS ? '' : sosSystem(set.model) ? 'ROM の欄の S-OS(' + Models.fam(set.model).name + ')' : sosDisk() ? 'ドライブ 1 の S-OS のディスク' : '';
     const r = await ask('「' + name + '」は S-OS 用のプログラムのようです。SHEATH(S-OS 互換)で起動しますか?\n\n' +
       'SHEATH は、S-OS の働きをプレイヤーがまねて動かします(S-OS 本体は要りません)。プログラムが終わると SHEATH のモニタ(#)になります。\n\n' +
       (real ? '「本物の S-OS で起動」は、' + real + 'で起動して、読み込みと起動の命令をプレイヤーが代わりに打ちます。\n\n' : '') +
@@ -1369,7 +1481,7 @@
     const c = KEYS.CHAR[ch]; return c ? [c[0], c[1], c[2]] : null;
   }
   function autoStep() {
-    const a = auto, t = mz.cpu.t, HZ = window.MZ.CPU_HZ;
+    const a = auto, t = mz.cpu.t, HZ = mz.cpuHz;
     if (a.key) { if (t >= a.upAt) { a.key = null; a.nextAt = t + 0.06 * HZ; syncKeys(); } return; }
     if (a.q.length) { if (t >= a.nextAt) { a.key = autoKey(a.q.shift()); a.upAt = t + 0.06 * HZ; syncKeys(); } return; }
     const st = a.steps[a.i];
@@ -1412,25 +1524,34 @@
   //   its disk).  やめる: the tape is only put in, as before.
   async function tapeNote(name, f) {
     if (running && !mz.iplMode) return;   // a program running: it may read the tape itself (the user, 2026-11-30)
-    const fam = m => m === 'mz80b' ? 'mz80b' : 'mz2000', label = { mz80b: 'MZ-80B', mz2000: 'MZ-2000', mz2200: 'MZ-2200' };
-    const guess = Tape.guessModel(f.body), other = guess && guess !== fam(set.model) ? guess : null;
+    // the MZ-80K / MZ-1200 (2026-12-10): the machine starts the tape's first file itself once its monitor is up (mz80k.js
+    //   autoTape); a tape put in later, while the monitor waits, is started now.  A tape that looks made for the MZ-2000 /
+    //   MZ-80B is asked about below
+    //   (an MZ-80K tape on the MZ-700 too: the 700 runs most 80K programs)
+    const g0 = Tape.guessModel(f.body);
+    if (isK() && (g0 === null || g0 === Models.family(set.model) || (is700() && g0 === 'mz80k'))) {
+      if (running && mz.cpu.t >= 0.8 * mz.cpuHz) { mz.bootTape(); draw(); }
+      return;
+    }
+    // (Tape.guessModel gives a family; switching to it picks the family's own model, models.js)
+    const guess = Tape.guessModel(f.body), other = guess && guess !== Models.family(set.model) ? guess : null;
     const why = [];
-    if (other) why.push('このテープは ' + label[other] + ' 用のようです(いまの機種は ' + label[set.model] + ')。起動するときに ' + label[other] + ' に切り替えます。');
+    if (other) why.push('このテープは ' + Models.name(Models.fam(other).model) + ' 用のようです(いまの機種は ' + Models.name(set.model) + ')。起動するときに ' + Models.name(Models.fam(other).model) + ' に切り替えます。');
     if (media.drives[0]) why.push('ドライブ 1 にディスク(' + media.drives[0].name + ')があるので、そのままではディスクが起動します。ディスクは入れたままにします。');
     if (iplFor(other || set.model) && !set.romAutoTape) why.push('IPL ROM を読み込んであるので、そのままでは「Press F or C」で止まります。');   // with romAutoTape the player holds C for the ROM
     if (!why.length) return;
     const r = await ask('「' + name + '」をテープに入れました。テープから起動しますか?\n\n' + why.map(w => '・' + w).join('\n') +
       '\n\n「やめる」を押すと、テープを入れただけにします。', [{ label: 'テープから起動する', value: 1 }]);
     if (!r.value) return;
-    if (other) setModel(other);
-    forceC = 2 * window.MZ.CPU_HZ;   // the T of the new machine, which starts at 0
+    if (other) setModel(Models.fam(other).model);
+    if (!isK()) forceC = 2 * Models.cpuHz(set.model);   // the T of the new machine, which starts at 0 (the MZ-80K starts the tape by itself)
     if (!running && set.sound) audio.start();   // the button press lets the browser play sound
     showMsg(''); powerOn();
   }
   // the IPL ROMs (2026-11-30, the user's decision): one for the MZ-2000 / MZ-2200 (media.ipl, 'rom:ipl') and one for the
   //   MZ-80B (media.ipl80b, 'rom:ipl80b'); the machine chosen takes its own, none = the player's IPL.  A ROM opened goes
   //   where its contents say (iplKind); only one that cannot be told is asked about.
-  const iplFor = model => model === 'mz80b' ? media.ipl80b : media.ipl;
+  const iplFor = model => media[Models.fam(model).iplSlot];   // (a model or a family)
   // which IPL ROM: 'ipl' (MZ-2000 / MZ-2200), 'ipl80b', or null.  First by its code (2026-12-01): the MZ-2000 / MZ-2200
   //   IPL writes F6h / F7h (graphics planes, the MZ-2000's own ports) and rests port A at FFh (LD A,F7h / FFh; OUT (E0h));
   //   the MZ-80B's writes neither and rests port A at 12h.  Then by its menu ("F:Floppy diskette" on the MZ-80B,
@@ -1458,18 +1579,16 @@
     if (h[0] !== 1) return null;
     const has = (b, s, n) => { const k = Array.from(s, c => c.charCodeAt(0)); for (let i = 0; i + k.length <= Math.min(b.length, n); i++) { let j = 0; while (j < k.length && b[i + j] === k[j]) j++; if (j === k.length) return true; } return false; };
     if (load === 0x1300 && size >= 0x1000 && size <= 0x2000) {
-      for (let i = 0; i + 2 < 256; i++) if (body[i] === 0x21 && body[i + 1] === 0x20 && (body[i + 2] === 0x11 || body[i + 2] === 0x10)) return { part: 'sos', fam: body[i + 2] === 0x11 ? 'mz2000' : 'mz80b', body };
+      for (let i = 0; i + 2 < 256; i++) if (body[i] === 0x21 && body[i + 1] === 0x20) { const f = Models.IPL_FAMILIES.find(f => f.sosVer === body[i + 2]); if (f) return { part: 'sos', fam: f.id, body }; }
       return null;
     }
     if (size > 0x1300 && load === 0) {
-      if (has(body, 'MZ-1Z001M', 0x1300)) return { part: 'mon', fam: 'mz2000', body: body.subarray(0, 0x1300) };
-      if (has(body, 'SB-1520', 0x1300)) return { part: 'mon', fam: 'mz80b', body: body.subarray(0, 0x1300) };
+      for (const f of Models.IPL_FAMILIES) if (has(body, f.monName, 0x1300)) return { part: 'mon', fam: f.id, body: body.subarray(0, 0x1300) };
     }
     return null;
   }
-  const sosFam = m => m === 'mz80b' ? 'mz80b' : 'mz2000';
   function sosSystem(model) {
-    const s = media.sos[sosFam(model)]; if (!s.sos || !s.mon) return null;
+    const s = media.sos[Models.family(model)]; if (!s.sos || !s.mon) return null;
     const sys = new Uint8Array(0x1300 + s.sos.length); sys.set(s.mon); sys.set(s.sos, 0x1300);
     sys[0xAE] = 0xC3; sys[0xAF] = 0x00; sys[0xB0] = 0x13;   // the monitor starts S-OS (the README's patch)
     return sys;
@@ -1479,19 +1598,40 @@
     if (!p) { ask(name + ' は、S-OS SWORD(SWORD2000.mzt / SWORD80B.mzt)でも、モニタの元になる BASIC(MZ-1Z001 系 / SB-5520)でもありませんでした。', [{ label: 'OK', value: 1 }]); return; }
     const fam = p.fam, s = media.sos[fam];
     s[p.part] = new Uint8Array(p.body); s[p.part + 'Name'] = name;
-    await Store.put('rom:' + p.part + (fam === 'mz80b' ? '80b' : '2000'), { name, bytes: s[p.part] });
+    await Store.put('rom:' + p.part + Models.fam(fam).romKey, { name, bytes: s[p.part] });
     showRoms();
-    if (row && row !== fam) ask(name + ' は ' + (fam === 'mz80b' ? 'MZ-80B' : 'MZ-2000 / 2200') + ' 用だったので、その行に入れました。', [{ label: 'OK', value: 1 }]);
-    else if (!s.sos || !s.mon) ask(name + ' を入れました。' + (s.sos ? 'モニタの元になる BASIC(' + (fam === 'mz80b' ? 'SB-5520' : 'MZ-1Z001 など') + ')の MZT も' : 'S-OS SWORD の MZT も') + '読み込むと、本物の S-OS で起動できます。', [{ label: 'OK', value: 1 }]);
+    if (row && row !== fam) ask(name + ' は ' + Models.fam(fam).name + ' 用だったので、その行に入れました。', [{ label: 'OK', value: 1 }]);
+    else if (!s.sos || !s.mon) ask(name + ' を入れました。' + (s.sos ? 'モニタの元になる BASIC(' + Models.fam(fam).basicName + ')の MZT も' : 'S-OS SWORD の MZT も') + '読み込むと、本物の S-OS で起動できます。', [{ label: 'OK', value: 1 }]);
   }
   async function setRom(kind, name, bytes, slot) {
+    const kf = Models.MON_FAMILIES.find(f => f.monSlot === kind || f.cgSlot === kind);
+    if (kf) {   // the MZ-80K / MZ-1200's own (2026-12-10), the MZ-700's
+      const mon = kind === kf.monSlot, want = mon ? 4096 : kf.cgSize;
+      if (bytes.length !== want) { ask(name + ' は ' + bytes.length + ' バイトでした。' + kf.longName + ' の' + (mon ? 'モニター ROM は 4 KB(4096 バイト)' : '文字 ROM は ' + (want >> 10) + ' KB(' + want + ' バイト)') + 'のはずです。', [{ label: 'OK', value: 1 }]); return; }
+      if (mon) {
+        // a monitor goes to the row of the machine its contents say (the ROM row's 読み込む of the other machine too)
+        const mk = MZ80K.monitorKind(bytes), other = Models.MON_FAMILIES.find(f => f !== kf && mk === (f.id === 'mz700' ? '700' : '80k'));
+        if (other) { ask(name + ' は ' + other.longName + ' のモニターだったので、その行に入れました。', [{ label: 'OK', value: 1 }]); return setRom(other.monSlot, name, bytes); }
+        if (mk !== (kf.id === 'mz700' ? '700' : '80k')) {
+          const r = await ask(name + ' は ' + kf.longName + ' のモニター(' + kf.monName + ')に見えません。それでも入れますか?', [{ label: '入れる', value: 1 }]);
+          if (!r.value) return;
+        }
+      }
+      media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });
+      showRoms();
+      if (isK() && mz && Models.fam(set.model) === kf) {
+        if (!mon) { mz.cg = bytes; draw(); }
+        else if (running) { showMsg(''); powerOn(); }
+      }
+      return;
+    }
     if (kind === 'ipl') {
       kind = iplKind(bytes);
       if (!kind) {
-        const r = await ask(name + ': どちらの機種の IPL ROM ですか?', [{ label: 'MZ-2000 / MZ-2200', value: 'ipl' }, { label: 'MZ-80B', value: 'ipl80b' }]);
+        const r = await ask(name + ': どちらの機種の IPL ROM ですか?', Models.IPL_FAMILIES.map(f => ({ label: f.longName, value: f.iplSlot })));
         if (!r.value) return;
         kind = r.value;
-      } else if (slot && slot !== kind) ask(name + ' は ' + (kind === 'ipl80b' ? 'MZ-80B' : 'MZ-2000 / MZ-2200') + ' の IPL ROM だったので、その行に入れました。', [{ label: 'OK', value: 1 }]);
+      } else if (slot && slot !== kind) ask(name + ' は ' + Models.IPL_FAMILIES.find(f => f.iplSlot === kind).longName + ' の IPL ROM だったので、その行に入れました。', [{ label: 'OK', value: 1 }]);
     }
     media[kind] = bytes; await Store.put('rom:' + kind, { name, bytes });
     showRoms();
@@ -1582,19 +1722,22 @@
   }
   function showTapePos() {
     const t = mz && mz.tape; if (!t) return;
-    const pos = t.now(mz.cpu.t) / window.MZ.CPU_HZ, tot = t.track ? t.track.total / window.MZ.CPU_HZ : 0;
+    const pos = t.now(mz.cpu.t) / mz.cpuHz, tot = t.track ? t.track.total / mz.cpuHz : 0;
     $('tapeState').title = Math.floor(pos) + ' / ' + Math.floor(tot) + ' 秒';
   }
   function showRoms() {
     document.querySelectorAll('.realSos').forEach(e => { e.hidden = !REAL_SOS; });
-    $('iplName').textContent = media.ipl ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
-    $('ipl80bName').textContent = media.ipl80b ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
-    for (const fam of ['mz2000', 'mz80b']) {
-      const s = media.sos[fam], el = $(fam === 'mz80b' ? 'sos80bName' : 'sos2000Name');
+    for (const f of Models.IPL_FAMILIES) $(f.iplSlot + 'Name').textContent = media[f.iplSlot] ? '読み込み済み(本物の IPL で起動)' : 'なし(プレイヤーの IPL で起動)';
+    for (const f of Models.IPL_FAMILIES) {
+      const s = media.sos[f.id], el = $('sos' + f.romKey + 'Name');
       el.parentNode.style.display = REAL_SOS ? '' : 'none';
       el.textContent = s.sos && s.mon ? 'S-OS とモニタあり(本物の S-OS で起動)' : s.sos ? 'S-OS あり・モニタ(BASIC)待ち' : s.mon ? 'モニタあり・S-OS 待ち' : 'なし(SHEATH で起動)';
     }
     $('fontName').textContent = media.font ? '読み込み済み' : 'なし(プレイヤーの文字)';
+    for (const f of Models.MON_FAMILIES) {
+      $(f.monSlot + 'Name').textContent = media[f.monSlot] ? '読み込み済み' : ownMonitor(f) ? 'なし(プレイヤーのモニター ' + ownMonName(f) + ' で起動)' : 'なし(' + f.longName + ' は起動できません)';
+      $(f.cgSlot + 'Name').textContent = media[f.cgSlot] ? '読み込み済み' : ownFont(f) ? 'なし(プレイヤーの文字)' : 'なし(プレイヤーの文字。英数字だけ)';
+    }
     $('kanjiName').textContent = media.kanji ? '読み込み済み(' + (media.kanji.length >> 10) + ' KB)' : 'なし';
     $('kdicName').textContent = media.kdic ? '読み込み済み(' + (media.kdic.length >> 10) + ' KB)' + (media.kanji ? '' : '・漢字 ROM も要ります') : 'なし';
   }
@@ -1740,16 +1883,20 @@
     const all = new Uint8Array(n); let p = 0; for (const m of mz.tape.saved) { all.set(m, p); p += m.length; }
     download('saved.mzt', all);
   });
-  $('iplFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b, 'ipl')); e.target.value = ''; });
-  $('ipl80bFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b, 'ipl80b')); e.target.value = ''; });
+  for (const { iplSlot: k } of Models.IPL_FAMILIES) {
+    $(k + 'File').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('ipl', f.name, b, k)); e.target.value = ''; });
+    $(k + 'Del').addEventListener('click', () => { media[k] = null; Store.del('rom:' + k); showRoms(); });
+  }
   $('fontFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f).then(b => setRom('font', f.name, b)); e.target.value = ''; });
-  $('iplDel').addEventListener('click', () => { media.ipl = null; Store.del('rom:ipl'); showRoms(); });
-  $('ipl80bDel').addEventListener('click', () => { media.ipl80b = null; Store.del('rom:ipl80b'); showRoms(); });
-  for (const [fam, k] of [['mz2000', '2000'], ['mz80b', '80b']]) {
+  for (const { id: fam, romKey: k } of Models.IPL_FAMILIES) {
     $('sos' + k + 'File').addEventListener('change', async e => { const fs = Array.from(e.target.files); e.target.value = ''; for (const f of fs) await setSos(f.name, await readFile(f), fam); });
     $('sos' + k + 'Del').addEventListener('click', () => { media.sos[fam] = {}; Store.del('rom:sos' + k); Store.del('rom:mon' + k); showRoms(); });
   }
   $('fontDel').addEventListener('click', () => { media.font = null; Store.del('rom:font'); showRoms(); draw(); });
+  for (const f of Models.MON_FAMILIES) for (const k of [f.monSlot, f.cgSlot]) {
+    $(k + 'File').addEventListener('change', e => { const x = e.target.files[0]; if (x) readFile(x).then(b => setRom(k, x.name, b)); e.target.value = ''; });
+    $(k + 'Del').addEventListener('click', () => { media[k] = null; Store.del('rom:' + k); showRoms(); if (k === f.cgSlot && isK() && mz && Models.fam(set.model) === f) { mz.cg = ownFont(f); draw(); } });
+  }
   for (const k of ['kanji', 'kdic']) {
     $(k + 'File').addEventListener('change', e => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -1814,7 +1961,7 @@
   });
   $('sramBoot').addEventListener('click', () => {
     if (!set.sram) { set.sram = true; $('sramOn').checked = true; saveSet(); }
-    forceSlash = 2 * window.MZ.CPU_HZ;   // the T of the new machine, which starts at 0
+    forceSlash = 2 * Models.cpuHz(set.model);   // the T of the new machine, which starts at 0
     if (!running && set.sound) audio.start();
     showMsg(''); powerOn();
   });
@@ -1899,7 +2046,7 @@
     const d = media.drives[0];
     let n = d ? d.name.replace(/\.\w+$/, '') : '';
     if (!n && mz && mz.tape.files.length && mz.tape.files[0].name) n = mz.tape.files[0].name.replace(/[\r\0].*$/, '').trim();
-    if (!n) n = { mz2000: 'MZ-2000', mz2200: 'MZ-2200', mz80b: 'MZ-80B' }[set.model] || 'MZ';
+    if (!n) n = Models.get(set.model) ? Models.name(set.model) : 'MZ';
     return n.replace(/[\/\\:*?"<>|\x00-\x1f]/g, '_').trim() || 'MZ';
   }
   function stamp(t) {
@@ -2027,7 +2174,7 @@
       const r = await Store.get('state:' + id);
       const row = document.createElement('div'); row.className = 'srow' + (r ? '' : ' empty');
       row.innerHTML = (r ? '<img class="thumb" alt="">' : '<span class="thumb none">空</span>') +
-        '<span class="info"><b>' + esc(label) + (r ? ': ' + esc(r.name) : '') + '</b>' + (r ? esc(when(r.time)) + ' ・ ' + esc({ mz2000: 'MZ-2000', mz2200: 'MZ-2200', mz80b: 'MZ-80B' }[r.model] || r.model) + ' ・ ' + Math.max(1, Math.round(r.bytes.byteLength / 1024)) + ' KB' : '') + '</span><span class="acts"></span>';
+        '<span class="info"><b>' + esc(label) + (r ? ': ' + esc(r.name) : '') + '</b>' + (r ? esc(when(r.time)) + ' ・ ' + esc(Models.name(r.model)) + ' ・ ' + Math.max(1, Math.round(r.bytes.byteLength / 1024)) + ' KB' : '') + '</span><span class="acts"></span>';
       if (r) row.querySelector('img').src = r.thumb;
       const acts = row.querySelector('.acts');
       const btn = (t, f, dis) => { const b = document.createElement('button'); b.textContent = t; b.disabled = !!dis; b.addEventListener('click', f); acts.appendChild(b); };
@@ -2137,10 +2284,9 @@
 
   // ---- open: the ROMs and what was in the drives last time ----
   (async function () {
-    const ipl = await Store.get('rom:ipl'), ipl80b = await Store.get('rom:ipl80b'), fnt = await Store.get('rom:font');
-    if (ipl) media.ipl = new Uint8Array(ipl.bytes);
-    if (ipl80b) media.ipl80b = new Uint8Array(ipl80b.bytes);
-    for (const [fam, k] of [['mz2000', '2000'], ['mz80b', '80b']]) for (const part of ['sos', 'mon']) {
+    const ipl = await Store.get('rom:ipl'), fnt = await Store.get('rom:font');
+    for (const { iplSlot: k } of Models.IPL_FAMILIES) { const r = k === 'ipl' ? ipl : await Store.get('rom:' + k); if (r) media[k] = new Uint8Array(r.bytes); }
+    for (const { id: fam, romKey: k } of Models.IPL_FAMILIES) for (const part of ['sos', 'mon']) {
       const r = await Store.get('rom:' + part + k); if (r) { media.sos[fam][part] = new Uint8Array(r.bytes); media.sos[fam][part + 'Name'] = r.name; }
     }
     // before 2026-11-30 there was one IPL slot: an MZ-80B ROM kept there moves to its own (if that is free)
@@ -2149,6 +2295,7 @@
       media.ipl = null; await Store.del('rom:ipl');
     }
     if (fnt) media.font = new Uint8Array(fnt.bytes);
+    for (const f of Models.MON_FAMILIES) for (const k of [f.monSlot, f.cgSlot]) { const r = await Store.get('rom:' + k); if (r) media[k] = new Uint8Array(r.bytes); }
     const kan = await Store.get('rom:kanji'), kdic = await Store.get('rom:kdic'), sr = await Store.get('ext:sram');
     if (kan) media.kanji = new Uint8Array(kan.bytes);
     if (kdic) media.kdic = new Uint8Array(kdic.bytes);

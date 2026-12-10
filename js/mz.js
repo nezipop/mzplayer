@@ -14,7 +14,9 @@
   const Z80 = g.Z80 || require('./z80.js').Z80;
   const FDC = g.FDC || require('./fdc.js').FDC;
   const PIT8253 = g.PIT8253 || require('./pit8253.js').PIT8253;
-  const CPU_HZ = 4000000;
+  const Models = g.MZModels || require('./models.js').MZModels;
+  // this core's clock: the three models' rows in models.js (all 4 MHz; PIT_DIV and the screen timing below are made for it)
+  const CPU_HZ = Models.cpuHz('mz2000');
   const PIT_DIV = 128;                 // 4 MHz / 128 = 31.25 kHz (a real MZ-2000: CLOCKTST2, 1920 ticks = 63.3 s, i.e. 32.768 ms + hand delay)
   // the screen's timing and the V-RAM wait, in CPU T states (2026-11-30, a real MZ-2000).  TRACETEST (E1h read every 23 T)
   //   shows 4 blank + 7 shown samples, over and over: one line = 253 T (the manual's 15.75 kHz ~ 254 T), 165 T shown.
@@ -37,8 +39,9 @@
     constructor(opt) {
       opt = opt || {};
       const self = this;
-      this.model = opt.model || 'mz2000';
-      this.is80b = this.model === 'mz80b';
+      this.model = opt.model || Models.DEFAULT;
+      this.is80b = Models.family(this.model) === 'mz80b';
+      this.cpuHz = CPU_HZ;                     // the player takes the MZ's seconds from here (models.js: cpuHz)
       this.planes = opt.planes !== undefined ? opt.planes : (this.is80b ? 2 : 3);
       this.iplRom = opt.ipl ? new Uint8Array(opt.ipl) : null;
       // with an IPL ROM, a tape and no disk in drive 1: C is held for the ROM until the tape has started (2026-12-01, a
@@ -337,7 +340,7 @@
       if (ch & 1) this.dirty = true;
       if (this.tape && (ch & 0x80)) this.tape.writeBit(!!(v & 0x80), this.cpu.t);
       if (this.tape && (ch & 0x40)) this.tape.setRec(!(v & 0x40));
-      if ((ch & 8)) this.iplResetAt = v & 8 ? -1 : this.cpu.t + CPU_HZ / 100;   // BST low for 10 ms -> IPL reset
+      if ((ch & 8)) this.iplResetAt = v & 8 ? -1 : this.cpu.t + this.cpuHz / 100;   // BST low for 10 ms -> IPL reset
       if ((ch & 2) && (v & 2)) this.nst();
     }
     // NST: the normal memory map, and the CPU starts again from 0000h
@@ -531,7 +534,7 @@
       //   in a loop).  Not at the first sign of play: the page's new machine can show it for a moment at power on
       if (this.iplMode && this.tape && this.tape.playing) {
         if (this.autoPlaySince < 0) this.autoPlaySince = this.cpu.t;
-        else if (this.cpu.t - this.autoPlaySince >= CPU_HZ / 10) this.autoTapeDone = true;
+        else if (this.cpu.t - this.autoPlaySince >= this.cpuHz / 10) this.autoTapeDone = true;
       } else this.autoPlaySince = -1;
       // the IPL ROM is reading a tape whose file is not made for the IPL (another load address, or longer than it can read:
       // it would write over its own work at FFE0h, or over a monitor already in memory): once the header is in, the file
@@ -595,7 +598,7 @@
     //   font: { rom: 2048 bytes (8 x 8, bit 7 left) } or { f16: 256 x 16 rows of 16 bits (40 columns) }
     //   mode: 'color' | 'green'
     render400(px, font, mode) {
-      mode = mode || (this.model === 'mz2200' ? 'color' : 'color');
+      mode = mode || 'color';
       const W = 640;
       const COL = [0xff000000, 0xffff0000, 0xff0000ff, 0xffff00ff, 0xff00ff00, 0xffffff00, 0xff00ffff, 0xffffffff];   // BRG: 1 blue 2 red 4 green
       const GREEN_ON = 0xff33ff66, GREEN_OFF = 0xff000000;

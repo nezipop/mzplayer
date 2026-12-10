@@ -14,6 +14,16 @@
   const SH = 667, SL = 660, LH = 1332, LL = 1330;     // T states of the halves (measured on what BASIC writes)
   const GAP_T = 4000000;                               // 1 s of silence between files
   const RAW_QUIET = 20000;                             // a half longer than 5 ms in a recording is silence
+  // the tape's timing, in T states of the machine's CPU (tape.timing).  MZ-80B / MZ-2000 / MZ-2200: the above.
+  //   MZ-80K / MZ-1200 (2 MHz; the monitor SP-1002's own write routine, 2026-12-10): short 480 + 540 T, long 940 + 1000 T,
+  //   the header's leader 22000 short (10000 on the MZ-2000).  recLong: a written high longer than this is a long pulse.  A recording (.mtw, its pulses in 4 MHz T states) is scaled
+  //   to the machine's clock.
+  const TIMING_2000 = { hz: 4000000, SH, SL, LH, LL, lgap: 10000, sgap: 11000, recLong: 1000 };
+  const TIMING_80K = { hz: 2000000, SH: 480, SL: 540, LH: 940, LL: 1000, lgap: 22000, sgap: 11000, recLong: 710 };
+  //   MZ-700 (3.579545 MHz; what the user's monitor ROM writes, 2026-12-10): short 816 + 890 T (228 + 249 us), long
+  //   1612 + 1670 T (450 + 467 us); the leaders as the MZ-80K's (22000 / 11000 short; that ROM writes shorter ones, and
+  //   reads either)
+  const TIMING_700 = { hz: 3579545, SH: 816, SL: 890, LH: 1612, LL: 1670, lgap: 22000, sgap: 11000, recLong: 1200 };
 
   // MZT files one after another.  An .mtw is MZT files followed by a recording (RIFF WAVE) of the rest of the tape;
   //   that recording is kept as it is (pulse by pulse), since such tapes go on in their own formats.
@@ -44,14 +54,14 @@
 
   // the tape as a list of pulses: kind 0 short, 1 long, 2 silence (len T), 3 a pulse from a recording (high hi T, then low)
   class Track {
-    constructor() { this.k = []; this.len = []; this.hi = []; this.total = 0; this.fileAt = []; this.fileEnd = []; }
-    pulse(bit, n) { for (let i = 0; i < (n || 1); i++) { this.k.push(bit); this.len.push(bit ? LH + LL : SH + SL); this.hi.push(0); this.total += bit ? LH + LL : SH + SL; } }
+    constructor(tm) { this.tm = tm || TIMING_2000; this.k = []; this.len = []; this.hi = []; this.total = 0; this.fileAt = []; this.fileEnd = []; }
+    pulse(bit, n) { const tm = this.tm, L = bit ? tm.LH + tm.LL : tm.SH + tm.SL; for (let i = 0; i < (n || 1); i++) { this.k.push(bit); this.len.push(L); this.hi.push(0); this.total += L; } }
     gap(t) { this.k.push(2); this.len.push(t); this.hi.push(0); this.total += t; }
     raw(r) {
-      const n = r.hi.length;
+      const n = r.hi.length, sc = this.tm.hz / 4000000;
       for (let i = 0; i < n; i++) {
-        const h = r.hi[i], l = r.lo[i];
-        if (h > RAW_QUIET) this.gap(h + l);              // a long high is silence (the level is read as low)
+        const h = Math.round(r.hi[i] * sc), l = Math.round(r.lo[i] * sc);
+        if (h > RAW_QUIET * sc) this.gap(h + l);              // a long high is silence (the level is read as low)
         else { this.k.push(3); this.len.push(h + l); this.hi.push(h); this.total += h + l; }
       }
     }
@@ -67,12 +77,12 @@
       //   often cut right after the first copy, and a loader that waits for one more edge after the last bit (MONITOR TS-2000
       //   of BUG FIRE) would wait for ever
       if (f.raw) { this.raw(f.raw); this.pulse(0, 256); this.fileEnd.push(this.total); return; }
-      this.pulse(0, 10000); this.pulse(1, 40); this.pulse(0, 40); this.pulse(1);
+      this.pulse(0, this.tm.lgap); this.pulse(1, 40); this.pulse(0, 40); this.pulse(1);
       this.block(f.header); this.pulse(0, 256); this.block(f.header);
-      this.pulse(0, 11000); this.pulse(1, 20); this.pulse(0, 20); this.pulse(1);
+      this.pulse(0, this.tm.sgap); this.pulse(1, 20); this.pulse(0, 20); this.pulse(1);
       this.block(f.body); this.pulse(0, 256); this.block(f.body);
       this.fileEnd.push(this.total);
-      this.gap(GAP_T);
+      this.gap(GAP_T * this.tm.hz / 4000000);
     }
   }
 
@@ -91,6 +101,7 @@
       this.inserted = false; // a cassette is in the deck (it may be blank)
       this.lines = 0xff;     // port A as last written (APSS / auto play / auto rewind levels; MZ-2000 / MZ-2200)
       this.is80b = false;    // the MZ-80B: none of those, and FF is not acted on
+      this.timing = TIMING_2000;   // the pulses' lengths in the machine's T states (MZ-80K: Tape.TIMING_80K)
       this.saved = [];       // files the programs wrote (MZT bytes), newest last
       this.onsave = null;
     }
@@ -103,7 +114,7 @@
       if (!append) this.rewind();
       return f;
     }
-    build() { const t = new Track(); for (const f of this.files) t.file(f); this.track = t; }
+    build() { const t = new Track(this.timing); for (const f of this.files) t.file(f); this.track = t; }
     loaded() { return this.files.length > 0; }
     blank() { this.files = []; this.src = []; this.track = null; this.inserted = true; this.rewind(); }
     eject() { this.files = []; this.src = []; this.track = null; this.inserted = false; this.rewind(); this.playing = false; }
@@ -176,7 +187,7 @@
       const k = tr.k[this.idx], off = tt - this.idxStart;
       if (k === 2) return 0;
       if (k === 3) return off < tr.hi[this.idx] ? 1 : 0;
-      return off < (k ? LH : SH) ? 1 : 0;
+      return off < (k ? tr.tm.LH : tr.tm.SH) ? 1 : 0;
     }
     atEnd(t) { return !this.track || this.now(t) >= this.track.total; }
     portB(t) {
@@ -230,7 +241,7 @@
         if (e[i + 1] !== 1) continue;
         // a rising edge at e[i]; the high lasts until the next edge
         const hi = e[i + 2] - e[i];
-        bits.push(hi > 1000 ? 1 : 0);
+        bits.push(hi > this.timing.recLong ? 1 : 0);
       }
       const s = bits.join(''), blocks = [];
       let p = 0;
@@ -274,10 +285,26 @@
     //   MZ-2000's own; the MZ-80B does both with F4h.  So F6h or F7h -> MZ-2000; F4h without them -> MZ-80B; else null.
     //   Right for the 11 machine-code tapes at hand (Aerial, MAZY, HYDLIDE, MZ-1Z001 x2, MZ-1Z002, Super Color BASIC /
     //   RUPTUS, SB-5510, SB-5520, SPACE INVADER); COPE's code has none of them (null).  Only a guess: the player asks.
+    //   MZ-80K / MZ-1200 (2026-12-10): 'mz80k' when the code has no OUT to the MZ-2000 / 80B's ports (E0h-EBh, F4h-F7h)
+    //   but reaches the 80K's memory-mapped 8255 / 8253 (LD (E00xh),A / LD A,(E00xh) / LD HL,E00xh) or calls its
+    //   monitor's entries (CALL 0003h ... 0047h) at least twice.
+    //   MZ-700 (2026-12-10): as the 80K, and also switches its banks (OUT E0h-E6h) or writes its colour V-RAM (LD HL / DE /
+    //   BC / (nn),A / A,(nn) with D800h-DFFFh) -> 'mz700'.  (An 80K program runs on the 700 too.)
     static guessModel(body) {
-      let f4 = 0, f67 = 0;
-      for (let i = 0; i + 1 < body.length; i++) if (body[i] === 0xD3) { const p = body[i + 1]; if (p === 0xF4) f4++; else if (p === 0xF6 || p === 0xF7) f67++; }
-      return f67 ? 'mz2000' : f4 ? 'mz80b' : null;
+      let f4 = 0, f67 = 0, outs = 0, k80 = 0, b700 = 0, col = 0;
+      const ENTRY = new Set([0x03, 0x06, 0x09, 0x0C, 0x0F, 0x12, 0x15, 0x18, 0x1B, 0x1E, 0x21, 0x24, 0x27, 0x2A, 0x2D, 0x30, 0x33, 0x3B, 0x3E, 0x41, 0x44, 0x47]);
+      for (let i = 0; i + 1 < body.length; i++) {
+        const o = body[i], p = body[i + 1];
+        if (o === 0xD3) { if (p === 0xF4) f4++; else if (p === 0xF6 || p === 0xF7) f67++; if ((p >= 0xE0 && p <= 0xEB) || (p >= 0xF4 && p <= 0xF7)) outs++; }
+        if ((o === 0x32 || o === 0x3A || o === 0x21) && p <= 0x08 && body[i + 2] === 0xE0) k80++;
+        if (o === 0xCD && ENTRY.has(p) && body[i + 2] === 0x00) k80++;
+        if (o === 0xD3 && p >= 0xE0 && p <= 0xE6) b700++;
+        if ((o === 0x21 || o === 0x11 || o === 0x01 || o === 0x32 || o === 0x3A) && body[i + 2] >= 0xD8 && body[i + 2] <= 0xDF) col++;
+      }
+      if (f67) return 'mz2000';
+      if (f4) return 'mz80b';
+      if (k80 >= 2 && (b700 || col) && outs === b700) return 'mz700';
+      return !outs && k80 >= 2 ? 'mz80k' : null;
     }
     // a file the IPL can start as it is: read to 0000h and started at 0000h, and short enough
     //   Also a file whose header addresses cannot be meant (the start is not inside the body where the header puts it,
@@ -445,12 +472,25 @@
     return { smp, rate, full: 32768 };
   }
   function decodeBits(b) {
-    const files = [], re = /1{15,}0{15,}1/g;
+    const files = [];
+    // the marks, i.e. every match of /1{15,}0{15,}1/g, found by run lengths (that regex is quadratic on a long run of 1s: a minute for a noisy WAV)
+    let scan = 0;
+    const nextMark = () => {
+      const n = b.length;
+      while (scan < n) {
+        let i = scan; while (i < n && b[i] !== '1') i++;
+        let j = i; while (j < n && b[j] === '1') j++;
+        let k = j; while (k < n && b[k] === '0') k++;
+        if (j - i >= 15 && k - j >= 15 && k < n) { scan = k + 1; return { index: i, longs: j - i, end: k + 1 }; }
+        scan = Math.max(k, i + 1);
+      }
+      return null;
+    };
     const read = (p, n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++, p += 9) { if (p + 9 > b.length || b[p] !== '1') return null; out[i] = parseInt(b.substr(p + 1, 8), 2); } return out; };
     const ones = (a, n) => { let c = 0; for (let i = 0; i < n; i++) for (let v = a[i]; v; v &= v - 1) c++; return c & 0xffff; };   // 2 bytes: a big body wraps
     let hdr = null, got = true, m;
-    while ((m = re.exec(b))) {
-      const longs = m[0].indexOf('0'), end = m.index + m[0].length;
+    while ((m = nextMark())) {
+      const longs = m.longs, end = m.end;
       // the data start after the 1 long that ends the mark; some recordings (MZ-80K style: no extra long) start at that long
       const try2 = (n, ok) => { for (const p of [end, end - 1]) { const x = read(p, n); if (x && ok(x)) return x; } return null; };
       if (longs >= 30) {                                   // header block
@@ -463,6 +503,7 @@
     }
     return files;
   }
+  Tape.TIMING_2000 = TIMING_2000; Tape.TIMING_80K = TIMING_80K; Tape.TIMING_700 = TIMING_700;
   Tape.parseMZT = parseMZT; Tape.makeMZT = makeMZT; Tape.parseWAV = parseWAV; Tape.wavPulses = wavPulses; Tape.wavInfo = wavInfo; Tape.canReadWAV = b => !!readPCM(b); Tape.casToWAV = casToWAV;
   g.Tape = Tape;
   if (typeof module !== 'undefined' && module.exports) module.exports = { Tape };

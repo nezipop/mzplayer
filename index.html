@@ -432,7 +432,6 @@
     <div class="grp moreItem">
       <label class="sel">
         <select id="model" aria-label="機種" title="機種(変えると電源を入れ直します)">
-          <option value="mz2000">MZ-2000</option><option value="mz2200">MZ-2200</option><option value="mz80b">MZ-80B</option>
         </select></label>
       <label class="sel">
         <select id="monitor" aria-label="モニタ" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select></label>
@@ -499,9 +498,13 @@
     <div class="row rom" style="display:none"><span>S-OS 80B</span><span class="name" id="sos80bName">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos80bFile" type="file" hidden multiple></label><button id="sos80bDel">消す</button></span></div>
     <div class="row rom"><span>BASIC</span><span class="name">2K BASIC / 2K COLOR BASIC / 2K BASIC 80B(プレイヤー付属。MZ-1Z001 / MZ-1Z002 / SB-5520 と同じように動く BASIC)</span><span class="acts"><button id="b2kBoot">起動</button><button id="b2kcBoot">COLOR で起動</button><button id="b2kbBoot">80B で起動</button></span></div>
     <div class="row rom"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
+    <div class="row rom"><span>モニター 80K</span><span class="name" id="mon80kName">なし</span><span class="acts"><label class="btn">読み込む<input id="mon80kFile" type="file" hidden></label><button id="mon80kDel">消す</button></span></div>
+    <div class="row rom"><span>文字 80K</span><span class="name" id="cg80kName">なし</span><span class="acts"><label class="btn">読み込む<input id="cg80kFile" type="file" hidden></label><button id="cg80kDel">消す</button></span></div>
+    <div class="row rom"><span>モニター 700</span><span class="name" id="mon700Name">なし</span><span class="acts"><label class="btn">読み込む<input id="mon700File" type="file" hidden></label><button id="mon700Del">消す</button></span></div>
+    <div class="row rom"><span>文字 700</span><span class="name" id="cg700Name">なし</span><span class="acts"><label class="btn">読み込む<input id="cg700File" type="file" hidden></label><button id="cg700Del">消す</button></span></div>
     <div class="row rom"><span>漢字</span><span class="name" id="kanjiName">なし</span><span class="acts"><label class="btn">読み込む<input id="kanjiFile" type="file" hidden></label><button id="kanjiDel">消す</button></span></div>
     <div class="row rom"><span>漢字の辞書</span><span class="name" id="kdicName">なし</span><span class="acts"><label class="btn">読み込む<input id="kdicFile" type="file" hidden></label><button id="kdicDel">消す</button></span></div>
-    <p class="note why">漢字・漢字の辞書は MZ-1R13(漢字 ROM ボード、MZ-2000 / MZ-2200)の中身です(漢字 128 KB、辞書 16 KB)。読み込むと、ボードを差した状態になります。</p>
+    <p class="note why">漢字・漢字の辞書は MZ-1R13(漢字 ROM ボード、MZ-2000 / MZ-2200)の中身です(漢字 128 KB、辞書 16 KB)。読み込むと、ボードを差した状態になります。モニター 80K・文字 80K は MZ-80K / MZ-1200 の ROM です(モニター SP-1002 など 4 KB、文字 2 KB)。モニターがないと MZ-80K / MZ-1200 は起動できません。モニター 700・文字 700 は MZ-700 の ROM です(モニター 1Z-013A など 4 KB、文字 4 KB)。</p>
   </details>
 
   <details class="card fold" id="foldExt">
@@ -584,22 +587,29 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612061322"></script>
-<script src="js/fdc.js?v=202612061322"></script>
-<script src="js/pit8253.js?v=202612061322"></script>
-<script src="js/tape.js?v=202612061322"></script>
-<script src="js/mz.js?v=202612061322"></script>
-<script src="js/sheath.js?v=202612061322"></script>
-<script src="js/basic2k.js?v=202612061322"></script>
-<script src="js/audio.js?v=202612061322"></script>
-<script src="js/font16.js?v=202612061322"></script>
-<script src="js/keymap.js?v=202612061322"></script>
-<script src="js/gamepad.js?v=202612061322"></script>
-<script src="js/store.js?v=202612061322"></script>
-<script src="js/state.js?v=202612061322"></script>
-<script src="js/backup.js?v=202612061322"></script>
-<script src="js/zip.js?v=202612061322"></script>
-<script src="js/ui.js?v=202612061322"></script>
+<script src="js/z80.js?v=202612100615"></script>
+<script src="js/fdc.js?v=202612100615"></script>
+<script src="js/pit8253.js?v=202612100615"></script>
+<script src="js/tape.js?v=202612100615"></script>
+<script src="js/models.js?v=202612100615"></script>
+<script src="js/mz.js?v=202612100615"></script>
+<script src="js/mz80k.js?v=202612100615"></script>
+<script src="js/mon80k.js?v=202612100615"></script>
+<script src="js/font80k.js?v=202612100615"></script>
+<script src="js/mon700.js?v=202612100615"></script>
+<script src="js/font700.js?v=202612100615"></script>
+<script src="js/mz700.js?v=202612100615"></script>
+<script src="js/sheath.js?v=202612100615"></script>
+<script src="js/basic2k.js?v=202612100615"></script>
+<script src="js/audio.js?v=202612100615"></script>
+<script src="js/font16.js?v=202612100615"></script>
+<script src="js/keymap.js?v=202612100615"></script>
+<script src="js/gamepad.js?v=202612100615"></script>
+<script src="js/store.js?v=202612100615"></script>
+<script src="js/state.js?v=202612100615"></script>
+<script src="js/backup.js?v=202612100615"></script>
+<script src="js/zip.js?v=202612100615"></script>
+<script src="js/ui.js?v=202612100615"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
