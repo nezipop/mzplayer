@@ -1261,6 +1261,7 @@
     opt = opt || {};
     const tapes = [];
     list = await unzip(list, opt.kind);
+    if (list.length) setDemoUrl(null);   // (a file of one's own: the address no longer names a demo)
     if (!folds.ownOpened && list.length) { folds.ownOpened = true; $('foldDemo').open = false; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch (e) { /* ignore */ } }   // (the first file of one's own: the demo strip folds to its title)
     let drive = opt.drive;   // (a drive's 入れる: the first disk there, the rest into the free drives)
     for (const f of list) {
@@ -1980,32 +1981,55 @@
     { tape: 'demo/TANUKI_TUMBLE.mzt', name: 'TANUKI_TUMBLE.mzt', title: 'TANUKI TUMBLE', img: 'tanuki', monitor: 'color' },
     { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color' },
   ];
-  $('demoStrip').innerHTML = DEMOS.map(d => '<button class="demoCard" type="button" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') +
-    ' data-name="' + d.name + '" data-model="mz2000"' + (d.monitor ? ' data-monitor="' + d.monitor + '"' : '') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + '</span></button>').join('');
-  // the demo disks
-  document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', async () => {
+  $('demoStrip').innerHTML = DEMOS.map((d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + '</span></button>').join('');
+  // a demo: a disk goes into drive 1 (the other drives and the tape come out), or a tape goes in (the disks come out);
+  //   the machine is the demo's (all MZ-2000 for now), and it starts from it (or the start screen asks for the tap first)
+  //   resume: the auto save's { name, time }, offered on the start screen beside it (a reload keeps the #name)
+  async function playDemo(d, resume) {
     try {
-      const r = await fetch(b.dataset.demo); if (!r.ok) throw new Error(r.status);
+      const r = await fetch(d.disk || d.tape); if (!r.ok) throw new Error(r.status);
       const bytes = new Uint8Array(await r.arrayBuffer());
-      if (set.model !== b.dataset.model) setModel(b.dataset.model);
-      for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
-      media.tape = []; if (mz) mz.tape.eject(); showTape();
-      await insertDisk(0, b.dataset.name, bytes, true);
-      if (running) powerOn(); else start();
+      const model = d.model || 'mz2000';
+      if (set.model !== model) setModel(model);
+      if (d.disk) {
+        for (let i = 1; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+        media.tape = []; if (mz) mz.tape.eject(); showTape();
+        await insertDisk(0, d.name, bytes, true);
+      } else {
+        if (d.monitor && set.monitor !== d.monitor) { set.monitor = d.monitor; delete set.monBefore80b; $('monitor').value = set.monitor; saveSet(); }
+        for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
+        insertTape([{ name: d.name, bytes }], false);
+      }
+      if (running) powerOn(); else start(null, resume || null, d.title);
     } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
+  }
+  document.querySelectorAll('[data-demoi]').forEach(b => b.addEventListener('click', () => {
+    const d = DEMOS[+b.dataset.demoi]; setDemoUrl(d); playDemo(d);
   }));
-  // the demo tapes (the author's own game, in demo/): the tape goes in, the disks come out, and the machine starts from the tape
-  document.querySelectorAll('[data-demotape]').forEach(b => b.addEventListener('click', async () => {
+  // ---- a demo named in the address (2026-12-10, the author): .../#xela (or ?game=xela) opens the player with that demo in.
+  //   Names: the short name (the picture's) or the file's (xelablade); any case.  Clicking a demo puts its name there
+  //   (replaceState: no new history entry, so 戻る works as before) for sharing; a file of one's own takes it away ----
+  const demoKey = d => d.img;
+  function demoByName(n) {
+    n = String(n || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+    if (!n) return null;
+    return DEMOS.find(d => n === demoKey(d) || n === (d.disk || d.tape).replace(/^.*\//, '').replace(/\.\w+$/, '').toLowerCase().replace(/[\s_-]+/g, '')) || null;
+  }
+  function urlName() {
+    let h = location.hash.replace(/^#/, '');
+    try { h = decodeURIComponent(h); } catch (e) { /* as it is */ }
+    if (h) return h;
+    try { return new URLSearchParams(location.search).get('game') || ''; } catch (e) { return ''; }
+  }
+  function setDemoUrl(d) {
     try {
-      const r = await fetch(b.dataset.demotape); if (!r.ok) throw new Error(r.status);
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      if (set.model !== b.dataset.model) setModel(b.dataset.model);
-      if (b.dataset.monitor && set.monitor !== b.dataset.monitor) { set.monitor = b.dataset.monitor; delete set.monBefore80b; $('monitor').value = set.monitor; saveSet(); }
-      for (let i = 0; i < 4; i++) if (media.drives[i]) ejectDisk(i);
-      insertTape([{ name: b.dataset.name, bytes }], false);
-      if (running) powerOn(); else start();
-    } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
-  }));
+      const u = new URL(location.href); u.searchParams.delete('game'); u.hash = d ? demoKey(d) : '';
+      const s = u.href.replace(/#$/, '');
+      if (s !== location.href) history.replaceState(history.state, '', s);
+    } catch (e) { /* ignore */ }
+  }
+  // the address changed while the page is open (typed, or a link to another demo): that demo
+  window.addEventListener('hashchange', () => { const d = demoByName(urlName()); if (d) { setDemoUrl(d); playDemo(d); } });
   // drag and drop anywhere
   let dragN = 0;
   window.addEventListener('dragenter', e => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
@@ -2251,11 +2275,13 @@
   // ---- start: the first click or key (browsers play sound only after one) ----
   let after = null;
   // resume: the auto save left last time ({ name, time }); the start screen then offers 続きから beside the fresh start
-  function start(then, resume) {
+  // title: the demo that is in (named on the start screen)
+  function start(then, resume, title) {
     if (running) { powerOn(); if (then) then(); return; }
     after = then || null;
     showArt();
-    showMsg('<div class="go"><b>▶ <span class="pc">クリックで始める</span><span class="touch">タップで始める</span></b><span class="pc">(どのキーでも始まります)</span>' +
+    const t = title ? esc(title) + ' を' : '';
+    showMsg('<div class="go"><b>▶ <span class="pc">クリックで' + t + '始める</span><span class="touch">タップで' + t + '始める</span></b><span class="pc">(どのキーでも始まります)</span>' +
       (resume ? '<button id="resumeBtn" class="resume">続きから: ' + esc(resume.name) + '<small>' + esc(when(resume.time).slice(5, 16)) + ' の自動セーブ</small></button>' : '') + '</div>');
     // (the finger: go() below takes it at pointerdown, as the screen cancels touchend and so the click; Enter / Space: the click)
     if (resume) $('resumeBtn').addEventListener('click', e => { e.stopPropagation(); if (e.detail === 0 && !running) { if (set.sound) audio.start(); loadSlot('a'); } });
@@ -2306,7 +2332,12 @@
       if (s.tape && s.tape.length) media.tape = s.tape.map(t => ({ name: t.name, bytes: new Uint8Array(t.bytes) }));
     }
     showRoms(); showDrives(); showTape(); showStates(); showLpt(); showSram(); fit(); showKeep(); gsShow();
-    const a = set.autoSave && await Store.get('state:a');
-    start(null, a ? { name: a.name, time: a.time } : null);
+    // a demo named in the address: it goes in, and the start screen names it (続きから too, if there is an auto save:
+    //   a reload after clicking a demo keeps its #name, and must not lose the game played since)
+    const a = set.autoSave && await Store.get('state:a'), resume = a ? { name: a.name, time: a.time } : null;
+    const un = urlName(), ud = un && demoByName(un);
+    if (ud) { setDemoUrl(ud); await playDemo(ud, resume); return; }
+    if (un) { flash('「' + un.slice(0, 40) + '」というデモはありません'); setDemoUrl(null); }
+    start(null, resume);
   })();
 })();
