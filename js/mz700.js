@@ -18,8 +18,10 @@
 //       8253 CLK0 = CPU / 4 (the speaker), CLK1 = the line frequency, 15.7 kHz (CPU / 228).  The speaker is counter 0's
 //         square wave as it is (mz80k.js soundSync, with hw.pit0Hz): the monitor's bell (1016) is 880 Hz and its MELODY
 //         plays A at 440 Hz.  (MAME halves it with a flip-flop on OUT0; the monitor's own tables say it is not halved)
-//       E008h read: bit 0 TEMPO, bit 7 = 1 while a line is drawn (0 in the horizontal blanking); bits 1-4 a joystick
-//         (none here: 0)
+//       E008h read: bit 0 TEMPO, bit 7 = 1 while a line is drawn (0 in the horizontal blanking); bits 1-4 the joystick
+//         port (MZ-1X03: JA1 JA2 JB1 JB2).  None is plugged in here, and an empty port reads 1 (the inputs float high).
+//         Games look for the joystick this way: Baryon (2026-12-10) takes bits 1-2 at 0 just after the vertical
+//         blanking for an MZ-1X03 and then reads no keys.  (MAME gives 0 here; that made the game ignore the keyboard)
 //     Bank switching (OUT, MAME's mz700_bank_*_w): E0h 0000h-0FFFh RAM, E2h back to the ROM; E1h D000h-FFFFh RAM, E3h back
 //       to the V-RAM and I/O; E4h all back as at power on (and the lock off); E5h locks D000h-FFFFh (nothing there; E1h /
 //       E3h do nothing), E6h unlocks it.  RESET also puts them back.
@@ -29,6 +31,7 @@
   const Tape = g.Tape || require('./tape.js').Tape;
 
   const CPU_HZ = 3579545;
+  const JOY_NONE = 0x1e;                                   // E008h bits 1-4 with no joystick plugged in
   const HW_700 = {
     cpuHz: CPU_HZ, pit0Hz: CPU_HZ / 4, pit1Div: 228,       // counter 1 counts the lines (15.7 kHz)
     lineT: 228, lines: 262, visLines: 200,                 // 59.9 frames a second
@@ -110,7 +113,7 @@
     ioRead(r) {
       if (r === 8) {
         const hw = this.hw, t = this.cpu.t;
-        return (Math.floor(t / hw.tempoHalf) & 1) | ((t % hw.lineT) < hw.hDrawT ? 0x80 : 0);
+        return (Math.floor(t / hw.tempoHalf) & 1) | JOY_NONE | ((t % hw.lineT) < hw.hDrawT ? 0x80 : 0);
       }
       return super.ioRead(r);
     }
