@@ -207,8 +207,13 @@
   #whyBtn[aria-pressed="true"] { background: #243447; border-color: #5a8ab0; }
   .openBig { display: block; width: 100%; margin: 10px 0; padding: 12px; text-align: center; border: 1px dashed var(--acc); border-radius: 8px; background: var(--panel); color: var(--acc); cursor: pointer; font: inherit; }
   .openBig b { display: block; font-size: 15px; font-weight: 600; } .openBig small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+  .demoGroups { display: flex; flex-wrap: wrap; gap: 0 14px; }   /* (by machine, 2026-12-11: the one-demo groups share a line) */
+  .demoGrp { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .demoHead { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+  .demoHead b { font-weight: 600; } .demoHead small { color: var(--dim); font-size: 11px; }
+  .demoHead .now { font-size: 10px; color: var(--acc); border: 1px solid var(--acc); border-radius: 4px; padding: 0 4px; }
   .demoStrip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 0 8px; -webkit-overflow-scrolling: touch; }
-  .demoCard { flex: 0 0 112px; scroll-snap-align: start; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; color: var(--ink); cursor: pointer; text-align: left; }
+  .demoCard { display: block; flex: 0 0 112px; scroll-snap-align: start; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; color: var(--ink); cursor: pointer; text-align: left; }
   .demoCard img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: #000; }
   .demoCard span { display: block; padding: 3px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .demoCard .ver { font-size: 10px; color: var(--dim); }
@@ -468,7 +473,7 @@
   <button id="openBig" class="openBig" type="button"><b>ディスク / テープ / ZIP を開く</b><small>D88・DSK・MZT・MTW・WAV・ZIP。窓へ落としても開けます</small></button>
   <details class="card fold" id="foldDemo" data-open="1">
     <summary><h2>デモで遊ぶ</h2><span class="sumNote">作者の自作ゲーム</span></summary>
-    <div class="demoStrip" id="demoStrip"></div>
+    <div class="demoGroups" id="demoGroups"></div>
     <div class="note why">作者の自作ゲーム。絵を押すと、ディスクはドライブ 1 に、テープはテープに入れて電源を入れ直します(入っていたものは出します)。TANUKI TUMBLE と ZEROLINE は起動して 9 秒ほどでタイトルが出て、SPACE で始まります。HAKOYA は MZ-80K の箱押しパズル(機種を MZ-80K に切り替えます)で、タイトルで 1・2・3 を押してコースを選びます。STAR FORT は MZ-700 の横スクロールシューティング(機種を MZ-700 に切り替えます)で、SPACE で始まり、WASD かカーソルで動かし、Z で撃ち、X でミサイルの向きを変えます。ソースは <a href="https://github.com/nezipop/tanuki-tumble" target="_blank" rel="noopener">TANUKI TUMBLE の GitHub</a>、<a href="https://github.com/nezipop/zeroline" target="_blank" rel="noopener">ZEROLINE の GitHub</a>、<a href="https://github.com/nezipop/hakoya" target="_blank" rel="noopener">HAKOYA の GitHub</a>、<a href="https://github.com/nezipop/starfort" target="_blank" rel="noopener">STAR FORT の GitHub</a> でも配っています。</div>
     <div class="bar"><span class="barLabel">BASIC</span>
       <button id="b2kBoot2">2K BASIC</button>
@@ -609,29 +614,29 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612110632"></script>
-<script src="js/fdc.js?v=202612110632"></script>
-<script src="js/pit8253.js?v=202612110632"></script>
-<script src="js/tape.js?v=202612110632"></script>
-<script src="js/models.js?v=202612110632"></script>
-<script src="js/mz.js?v=202612110632"></script>
-<script src="js/mz80k.js?v=202612110632"></script>
-<script src="js/mon80k.js?v=202612110632"></script>
-<script src="js/font80k.js?v=202612110632"></script>
-<script src="js/mon700.js?v=202612110632"></script>
-<script src="js/font700.js?v=202612110632"></script>
-<script src="js/mz700.js?v=202612110632"></script>
-<script src="js/sheath.js?v=202612110632"></script>
-<script src="js/basic2k.js?v=202612110632"></script>
-<script src="js/audio.js?v=202612110632"></script>
-<script src="js/font16.js?v=202612110632"></script>
-<script src="js/keymap.js?v=202612110632"></script>
-<script src="js/gamepad.js?v=202612110632"></script>
-<script src="js/store.js?v=202612110632"></script>
-<script src="js/state.js?v=202612110632"></script>
-<script src="js/backup.js?v=202612110632"></script>
-<script src="js/zip.js?v=202612110632"></script>
-<script src="js/ui.js?v=202612110632"></script>
+<script src="js/z80.js?v=202612110729"></script>
+<script src="js/fdc.js?v=202612110729"></script>
+<script src="js/pit8253.js?v=202612110729"></script>
+<script src="js/tape.js?v=202612110729"></script>
+<script src="js/models.js?v=202612110729"></script>
+<script src="js/mz.js?v=202612110729"></script>
+<script src="js/mz80k.js?v=202612110729"></script>
+<script src="js/mon80k.js?v=202612110729"></script>
+<script src="js/font80k.js?v=202612110729"></script>
+<script src="js/mon700.js?v=202612110729"></script>
+<script src="js/font700.js?v=202612110729"></script>
+<script src="js/mz700.js?v=202612110729"></script>
+<script src="js/sheath.js?v=202612110729"></script>
+<script src="js/basic2k.js?v=202612110729"></script>
+<script src="js/audio.js?v=202612110729"></script>
+<script src="js/font16.js?v=202612110729"></script>
+<script src="js/keymap.js?v=202612110729"></script>
+<script src="js/gamepad.js?v=202612110729"></script>
+<script src="js/store.js?v=202612110729"></script>
+<script src="js/state.js?v=202612110729"></script>
+<script src="js/backup.js?v=202612110729"></script>
+<script src="js/zip.js?v=202612110729"></script>
+<script src="js/ui.js?v=202612110729"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

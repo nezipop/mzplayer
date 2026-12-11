@@ -139,7 +139,9 @@
     $('monitor').value = set.monitor;
     saveSet(); if (mz) draw();
     showArt();
+    if (demosShown) showDemos();   // (its demos first)
   }
+  let demosShown = false;   // (the demo list is made further down)
 
   // the machine's picture (2026-12-04, the author's drawings in img/machine/): on the screen while the MZ has not been
   //   powered on yet (the click-to-start screen), changing with the machine chosen; gone once it runs (logos erased,
@@ -2016,7 +2018,22 @@
     const r = await ask('拡張 SRAM の中身を消しますか?(元に戻せません)', [{ label: '消す', value: 1 }]); if (!r.value) return;
     sramCard().fill(0xff); await Store.del('ext:sram'); showSram();
   });
-  $('demoStrip').innerHTML = DEMOS.map((d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + (d.ver ? ' <small class="ver">' + d.ver + '</small>' : '') + '</span></button>').join('');
+  // the demos by machine (2026-12-11, 作者 chose plan B): a heading a family, the demos of the machine chosen now first (marked
+  //   いまの機種), the others after it in the order of the page's title (80K, 700, 80B, 2000); a family with no demo has no
+  //   heading (80B: later).  The groups flow side by side, so the one-demo groups share a line; a long one scrolls sideways.
+  //   Made again when the machine changes (setModel), so that its demos come first
+  const DEMO_HEAD = { mz2000: 'MZ-2000 / 2200 共通', mz80k: 'MZ-80K', mz700: 'MZ-700', mz80b: 'MZ-80B' };
+  const demoFam = d => Models.family(Models.usable(d.model || 'mz2000'));
+  const demoFams = [...new Set(Models.TITLE.map(m => m.family))];   // 80K, 700, 80B, 2000
+  const demoCard = (d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + (d.ver ? ' <small class="ver">' + d.ver + '</small>' : '') + '</span></button>';
+  function showDemos() {
+    const now = Models.family(set.model), el = $('demoGroups');
+    const fams = [now, ...demoFams.filter(f => f !== now)].filter(f => DEMOS.some(d => demoFam(d) === f));
+    el.innerHTML = fams.map(f => { const ds = DEMOS.map((d, i) => [d, i]).filter(([d]) => demoFam(d) === f);
+      return '<div class="demoGrp" data-fam="' + f + '"><div class="demoHead"><b>' + (DEMO_HEAD[f] || Models.fam(f).name) + '</b><small>' + ds.length + ' 本</small>' + (f === now ? '<span class="now">いまの機種</span>' : '') + '</div>'
+        + '<div class="demoStrip">' + ds.map(([d, i]) => demoCard(d, i)).join('') + '</div></div>'; }).join('');
+  }
+  showDemos(); demosShown = true;
   // a demo: a disk goes into drive 1 (the other drives and the tape come out), or a tape goes in (the disks come out);
   //   the machine is the demo's (model: MZ-2000 when not named; HAKOYA is the MZ-80K's, STAR FORT the MZ-700's), and it starts from it (or the start screen asks for the tap first)
   //   resume: the auto save's { name, time }, offered on the start screen beside it (a reload keeps the #name)
@@ -2046,9 +2063,10 @@
       if (running) powerOn(); else start(null, resume || null, d.title);
     } catch (e) { ask('デモを読み込めませんでした(' + e.message + ')', [{ label: 'OK', value: 1 }]); }
   }
-  document.querySelectorAll('[data-demoi]').forEach(b => b.addEventListener('click', () => {
+  $('demoGroups').addEventListener('click', e => {   // (one listener: the cards are made again when the machine changes)
+    const b = e.target.closest('[data-demoi]'); if (!b) return;
     const d = DEMOS[+b.dataset.demoi]; setDemoUrl(d); playDemo(d);
-  }));
+  });
   // ---- a demo named in the address (2026-12-10, the author): .../#xela (or ?game=xela) opens the player with that demo in.
   //   Names: the short name (the picture's) or the file's (xelablade); any case.  Clicking a demo puts its name there
   //   (replaceState: no new history entry, so 戻る works as before) for sharing; a file of one's own takes it away ----
