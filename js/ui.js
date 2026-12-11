@@ -233,14 +233,18 @@
   let oskWas = false;
   function reserveScreen() {
     const osk = $('osk').classList.contains('show');
-    if (osk && !oskWas && matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));   // (opening the keyboard: the screen stays in view)
+    const tabLand = matchMedia('(pointer: coarse) and (orientation: landscape) and (min-height: 521px)').matches;
+    if (osk && !oskWas && (tabLand || matchMedia('(pointer: fine)').matches)) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));   // (opening the keyboard: the screen stays in view)
     oskWas = osk;
     document.body.classList.toggle('oskOn', osk);
-    // a phone or tablet (no mouse): only the screen itself kept in the window (it is small there already)
-    if (!matchMedia('(pointer: fine)').matches) { document.documentElement.style.setProperty('--reserve', '0px'); return; }
+    // a tablet held sideways (iPad, 2026-12-11): the header, the screen and the button row in the window, as on a PC (the
+    //   screen filled the whole height and the buttons were below it); with the keyboard up the CSS lays it over the screen
+    // a phone (no mouse): only the screen itself kept in the window (it is small there already)
+    if (!matchMedia('(pointer: fine)').matches && !tabLand) { document.documentElement.style.setProperty('--reserve', '0px'); return; }
+    if (tabLand && osk) { snapWidth(); return; }
     const wrap = $('screenWrap').getBoundingClientRect(), bar = $('pause').closest('.bar').getBoundingClientRect();
     // (the buttons come right under the screen, then the file button: its row counts; on a wide window the cards are at the right, so nothing counts)
-    const sideBy = matchMedia('(min-width: 1100px)').matches, ob = $('openBig').getBoundingClientRect(), stBottom = sideBy ? 0 : ob.bottom + 12;
+    const sideBy = matchMedia('(min-width: 1100px) and (pointer: fine)').matches, ob = $('openBig').getBoundingClientRect(), stBottom = sideBy || tabLand ? 0 : ob.bottom + 12;
     // (with the screen keyboard up, it too must fit: the screen is made smaller by its height)
     const oskBottom = osk ? $('osk').getBoundingClientRect().bottom : 0;
     const top = wrap.top + window.scrollY, below = Math.max(bar.bottom, osk ? oskBottom : stBottom) - wrap.bottom;

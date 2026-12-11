@@ -383,6 +383,23 @@
     #osk .tabs button { background: rgba(34,40,50,.8); }
     #osk .k.on { background: rgba(47,125,79,.9); }
   }
+  /* a tablet held sideways (iPad, 2026-12-11): without the screen keyboard the screen is fitted so that the header, it and the
+     button row are all in the window (ui.js sets --reserve, as on a PC); with it up, the screen takes the whole height and the
+     keyboard / pad is laid over its lower part, as on a phone held sideways (the screen above a 250 px keyboard was too small) */
+  @media (orientation: landscape) and (min-height: 521px) and (pointer: coarse) {
+    body.oskOn header { display: none; }
+    body.oskOn #screenWrap, body.oskOn #screenWrap.dots { --lh: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); width: min(100%, calc(var(--lh) * 4 / 3)); margin-top: 3px; }
+    body.oskOn #screenWrap.dots { width: min(100%, calc(var(--lh) * 16 / 10)); }
+    @supports (height: 100svh) { body.oskOn #screenWrap, body.oskOn #screenWrap.dots { --lh: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); } }
+    body.oskOn #landOsk { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 6; right: calc(env(safe-area-inset-right) + 8px); top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; padding: 0; border-radius: 22px; opacity: .95; font-size: 20px; line-height: 1; }
+    html:has(body.oskOn), body.oskOn { overflow: hidden; }
+    body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: calc(100dvh - 6px); overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px); background: none; pointer-events: none; }
+    body.oskOn #osk.show > * { pointer-events: auto; }
+    body.oskOn #osk.show .tabs { margin-bottom: 6px; }
+    body.oskOn #osk .k { background: rgba(34,40,50,.72); }
+    body.oskOn #osk .tabs button { background: rgba(34,40,50,.8); }
+    body.oskOn #osk .k.on { background: rgba(47,125,79,.9); }
+  }
   /* (last, so that it wins over the bar rules above) */
   @media (min-width: 601px) and (pointer: fine) {
     .bar.main button.iconBtn, .bar.main label.btn.iconBtn { width: auto; padding: 6px 10px; white-space: nowrap; flex: none; }
@@ -592,29 +609,29 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612110534"></script>
-<script src="js/fdc.js?v=202612110534"></script>
-<script src="js/pit8253.js?v=202612110534"></script>
-<script src="js/tape.js?v=202612110534"></script>
-<script src="js/models.js?v=202612110534"></script>
-<script src="js/mz.js?v=202612110534"></script>
-<script src="js/mz80k.js?v=202612110534"></script>
-<script src="js/mon80k.js?v=202612110534"></script>
-<script src="js/font80k.js?v=202612110534"></script>
-<script src="js/mon700.js?v=202612110534"></script>
-<script src="js/font700.js?v=202612110534"></script>
-<script src="js/mz700.js?v=202612110534"></script>
-<script src="js/sheath.js?v=202612110534"></script>
-<script src="js/basic2k.js?v=202612110534"></script>
-<script src="js/audio.js?v=202612110534"></script>
-<script src="js/font16.js?v=202612110534"></script>
-<script src="js/keymap.js?v=202612110534"></script>
-<script src="js/gamepad.js?v=202612110534"></script>
-<script src="js/store.js?v=202612110534"></script>
-<script src="js/state.js?v=202612110534"></script>
-<script src="js/backup.js?v=202612110534"></script>
-<script src="js/zip.js?v=202612110534"></script>
-<script src="js/ui.js?v=202612110534"></script>
+<script src="js/z80.js?v=202612110616"></script>
+<script src="js/fdc.js?v=202612110616"></script>
+<script src="js/pit8253.js?v=202612110616"></script>
+<script src="js/tape.js?v=202612110616"></script>
+<script src="js/models.js?v=202612110616"></script>
+<script src="js/mz.js?v=202612110616"></script>
+<script src="js/mz80k.js?v=202612110616"></script>
+<script src="js/mon80k.js?v=202612110616"></script>
+<script src="js/font80k.js?v=202612110616"></script>
+<script src="js/mon700.js?v=202612110616"></script>
+<script src="js/font700.js?v=202612110616"></script>
+<script src="js/mz700.js?v=202612110616"></script>
+<script src="js/sheath.js?v=202612110616"></script>
+<script src="js/basic2k.js?v=202612110616"></script>
+<script src="js/audio.js?v=202612110616"></script>
+<script src="js/font16.js?v=202612110616"></script>
+<script src="js/keymap.js?v=202612110616"></script>
+<script src="js/gamepad.js?v=202612110616"></script>
+<script src="js/store.js?v=202612110616"></script>
+<script src="js/state.js?v=202612110616"></script>
+<script src="js/backup.js?v=202612110616"></script>
+<script src="js/zip.js?v=202612110616"></script>
+<script src="js/ui.js?v=202612110616"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
