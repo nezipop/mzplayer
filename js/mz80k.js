@@ -255,14 +255,17 @@
     }
 
     // the speaker: while the gate is open and counter 0 has a count in mode 2 or 3, a square wave of 1 MHz / count
-    //   (mode 2's short pulses are heard at the same pitch).  Otherwise off
+    //   (mode 2's short pulses are heard at the same pitch).  Before a count is written after a control word, the level
+    //   of OUT0 itself: a control word sets OUT0 (mode 0 low, the others high) whatever E008h is (it is the 8253's GATE0,
+    //   which only starts and stops the counting), so a program can play by writing control words alone (STAR FORT's
+    //   chords on the MZ-700: 36h / 30h tens of thousands of times a second with E008h at 0, 2026-12-12).  Otherwise off
     soundSync() {
       const k = this.pit.c[0], s = this.snd, t = this.cpu.t;
       const on = !!(this.e008 & 1) && (k.mode === 2 || k.mode === 3) && k.state !== 0 && k.wlow;
       const half = on ? (k.cr || 0x10000) * (this.hw.cpuHz / this.hw.pit0Hz) / 2 : 0;
       if (on && (!s.on || half !== s.half)) { if (!s.on) { s.next = t; } s.half = half; }
       s.on = on;
-      if (!on && s.level) this.speaker(t, 0);
+      if (!on) { const l = k.state === 0 && k.out ? 1 : 0; if (l !== (s.level ? 1 : 0)) this.speaker(t, l); }
     }
     speaker(t, l) { this.snd.level = l; if (this.onspeaker) this.onspeaker(t, l ? 0x05 : 0x04); }
 
