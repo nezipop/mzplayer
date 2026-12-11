@@ -31,3 +31,5 @@ shapes in js/font16.js, tools/). It does not cover:
   (c) 2026 nezipop,
   included so the player can be tried at once. They are not under the MIT
   license.
+- demo/HAKOYA.mzt: HAKOYA by nezipop, (c) 2026 nezipop, under the MIT license
+  (source: https://github.com/nezipop/hakoya).

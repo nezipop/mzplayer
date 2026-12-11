@@ -592,6 +592,7 @@
     { disk: 'demo/LIEBEL.d88', name: 'リーベル戦記.d88', title: 'リーベル戦記', img: 'liebel', ids: ['g2c333eaf'] },
     { tape: 'demo/TANUKI_TUMBLE.mzt', name: 'TANUKI_TUMBLE.mzt', title: 'TANUKI TUMBLE', img: 'tanuki', monitor: 'color', ids: ['g260336d9'] },
     { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color', ver: 'V0.39', ids: ['g68f1e0eb', 'g8ded1d83'] },
+    { tape: 'demo/HAKOYA.mzt', name: 'HAKOYA.mzt', title: 'HAKOYA', img: 'hakoya', model: 'mz80k', ids: ['g1748e885'] },
   ];
   const demoOf = id => (id && DEMOS.find(d => d.ids && d.ids.includes(id))) || null;   // the demo a game id belongs to
   const demoIds = id => { const d = demoOf(id); return d ? d.ids : id ? [id] : []; };   // that id and its other versions
@@ -638,6 +639,10 @@
     // ZEROLINE (the demo tape): it reads the arrows or the ten-key 8 2 4 6 (eight ways), fire = SPACE or Z, sweep = X (6 = sound, left out)
     //   (2026-12-05, drafted from the game's own help text; layout as XELA BLADE plus 一掃 under 撃つ)
     g68f1e0eb: { name: 'ZEROLINE', num: true, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: '一掃', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },   // V0.39 (V0.36 was g8ded1d83: DEMOS ids)
+    // HAKOYA (the demo tape, MZ-80K): it reads the cursor keys, the digit keys 8 2 4 6, WASD and IJKL; undo = U or Z, retry = R,
+    //   the course on the title = 1 / 2 / 3 (SPACE = 1).  Four buttons (no diagonals): a box pushed one way at a time
+    //   (2026-12-11, drafted from the game's README; the author may move them)
+    g1748e885: { name: 'HAKOYA', num: true, pad: 'cross', keys: [{ k: 'SPACE', l: '決定', c: 2, r: 0, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }, { k: 'Z', l: '戻す', c: 0, r: 1, w: 2, h: 1 }, { k: 'R', l: 'やり直し', c: 2, r: 1, w: 2, h: 1 }] },
   };
   const PADKEY = 'mz2k-pads';
   const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
@@ -2001,7 +2006,7 @@
   });
   $('demoStrip').innerHTML = DEMOS.map((d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + (d.ver ? ' <small class="ver">' + d.ver + '</small>' : '') + '</span></button>').join('');
   // a demo: a disk goes into drive 1 (the other drives and the tape come out), or a tape goes in (the disks come out);
-  //   the machine is the demo's (all MZ-2000 for now), and it starts from it (or the start screen asks for the tap first)
+  //   the machine is the demo's (model: MZ-2000 when not named; HAKOYA is the MZ-80K's), and it starts from it (or the start screen asks for the tap first)
   //   resume: the auto save's { name, time }, offered on the start screen beside it (a reload keeps the #name)
   //   (2026-12-10) the file is asked for with cache 'no-cache': the browser checks with the server each time (a short answer
   //   when it is the same), so a new version of a demo shows at once, not after the server's 10 minutes of caching; offline,
