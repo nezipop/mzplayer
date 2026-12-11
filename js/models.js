@@ -25,7 +25,8 @@
       sosVer: 0x11, monName: 'MZ-1Z001M', basicName: 'MZ-1Z001 など' },
     { id: 'mz80b', name: 'MZ-80B', longName: 'MZ-80B', model: 'mz80b', iplSlot: 'ipl80b', romKey: '80b', monitor: 'green',
       sosVer: 0x10, monName: 'SB-1520', basicName: 'SB-5520' },
-    { id: 'mz80k', name: 'MZ-80K / 1200', longName: 'MZ-80K / MZ-1200', model: 'mz80k', monSlot: 'mon80k', cgSlot: 'cg80k', monitor: null, monName: 'SP-1002 など', cgSize: 2048 },
+    { id: 'mz80k', name: 'MZ-80K / 1200', longName: 'MZ-80K / MZ-1200', model: 'mz80k', monSlot: 'mon80k', cgSlot: 'cg80k', monitor: 'green',   // (green: 作者, 2026-12-11)
+      monName: 'SP-1002 など', cgSize: 2048 },
     { id: 'mz700', name: 'MZ-700', longName: 'MZ-700', model: 'mz700', monSlot: 'mon700', cgSlot: 'cg700', monitor: null, monName: '1Z-013A など', cgSize: 4096 },
   ];
   const MODELS = [

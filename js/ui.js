@@ -121,8 +121,8 @@
     }, 800);
   }
 
-  // the machine (2026-12-02, the author: the MZ-80B's own monitor is green, so choosing the MZ-80B makes it green; going
-  //   back to the MZ-2000 / 2200 brings back the monitor chosen before, unless it was changed while on the MZ-80B)
+  // the machine (2026-12-02, the author: the MZ-80B's own monitor is green, so choosing the MZ-80B makes it green; the
+  //   MZ-80K too since 2026-12-11; going back to the MZ-2000 / 2200 / 700 brings back the monitor chosen before, unless it was changed while on the MZ-80B)
   function setModel(m) {
     m = Models.usable(m);   // (a state or demo of the MZ-1200: the MZ-80K, the same machine to the program)
     if (m === set.model) return;
@@ -131,7 +131,10 @@
     if (keysFor(m) !== KEYS) { KEYS = keysFor(m); buildNames(); keysReset(); if (mz) syncKeys(); keyTable(); rebuildOsk(); }
     //   (models.js: a family's own monitor; the setting keeps its old name monBefore80b, as saved in browsers)
     const own = Models.fam(m).monitor, wasOwn = Models.fam(was) ? Models.fam(was).monitor : null;
+    //   (the MZ-80K / 1200 is green too, 作者 2026-12-11.  Moving between two such families (80B <-> 80K) takes the new
+    //   one's monitor and keeps the one to go back to (the one chosen by hand on the first, if it was); within a family (80K <-> 1200) nothing changes)
     if (own && !wasOwn) { set.monBefore80b = set.monitor; set.monitor = own; }
+    else if (own && Models.family(m) !== Models.family(was)) { if (!set.monBefore80b) set.monBefore80b = set.monitor; set.monitor = own; }
     else if (wasOwn && !own && set.monBefore80b) { set.monitor = set.monBefore80b; delete set.monBefore80b; }
     $('monitor').value = set.monitor;
     saveSet(); if (mz) draw();
