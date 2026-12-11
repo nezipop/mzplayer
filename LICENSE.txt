@@ -33,3 +33,8 @@ shapes in js/font16.js, tools/). It does not cover:
   license.
 - demo/HAKOYA.mzt: HAKOYA by nezipop, (c) 2026 nezipop, under the MIT license
   (source: https://github.com/nezipop/hakoya).
+- demo/STARFORT.mzt: STAR FORT Ver 1.00 by NEZIPOP, (c) 2026 NEZIPOP: freeware,
+  not under the MIT license. It is STARFORT_V100.MZT of the v1.0 release,
+  unchanged (only the file's name differs); it may be passed on unchanged,
+  and commercial distribution needs the author's consent. Its terms and
+  manual: https://github.com/nezipop/starfort (LICENSE.txt, README.md).

@@ -30,7 +30,7 @@ MZ-2K Player は、シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 の
 - バックアップ: ブラウザに保存しているもの全部(ROM・ステート・ディスクの中身・設定・ゲームごとのキー)を 1 つのファイル(`.mz2kb`)に書き出し、戻せる。ブラウザに保存を消さないよう頼む(storage.persist)
 - 画面の作り: 説明の文は、見出しの右の「?」で出す / 隠す(覚える)。「ディスク / テープ / ZIP を開く」を一番上に、設定は「画面 / 操作 / テープと起動 / 保存とリセット」の4つに分ける。幅 1100 px 以上のマウスの PC では、左にゲーム画面、右にカードを並べる。
 - 見た目: アクセントの色は緑の1色(機械の絵に合わせた)。使えないボタンは薄く。マウスの PC では、絵のボタンに名前(一時停止・ファイル・全画面・キーボード・音)をつける。
-- デモ: 作者の自作ゲーム「XELA BLADE」「WIREGATE」「LIMIT OVER」「リーベル戦記」「ころがり山 TANUKI TUMBLE」「ZEROLINE」(テープ)、MZ-80K の箱押しパズル「HAKOYA」(テープ、[ソース](https://github.com/nezipop/hakoya))を、タイトル画面の絵を押して遊べる(絵の列は横にスクロール。自分のファイルを初めて開くと、列は題だけに畳まれる)。デモの一覧は web/js/ui.js の DEMOS 1か所で、絵は tools/demo_thumbs.js で撮る。BASIC の段からは、2K BASIC・2K COLOR BASIC・2K BASIC 80B をすぐに起動できる
+- デモ: 作者の自作ゲーム「XELA BLADE」「WIREGATE」「LIMIT OVER」「リーベル戦記」「ころがり山 TANUKI TUMBLE」「ZEROLINE」(テープ)、MZ-80K の箱押しパズル「HAKOYA」(テープ、[ソース](https://github.com/nezipop/hakoya))、MZ-700 の横スクロールシューティング「STAR FORT」(テープ、Ver 1.00。EmuZ-700 と実機で確認済みのもの。[配布元](https://github.com/nezipop/starfort))を、タイトル画面の絵を押して遊べる(絵の列は横にスクロール。自分のファイルを初めて開くと、列は題だけに畳まれる)。デモの一覧は web/js/ui.js の DEMOS 1か所で、絵は tools/demo_thumbs.js で撮る。BASIC の段からは、2K BASIC・2K COLOR BASIC・2K BASIC 80B をすぐに起動できる
 
 ## 使い方
 1. 「ファイルを開く」(または画面にファイルを落とす)で読み込む。ZIP に入ったままでも開ける(中のディスク・テープなどを取り出す。ディスクが何枚もあれば名前の順にドライブ 1・2…へ)

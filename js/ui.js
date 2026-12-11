@@ -600,6 +600,7 @@
     { tape: 'demo/TANUKI_TUMBLE.mzt', name: 'TANUKI_TUMBLE.mzt', title: 'TANUKI TUMBLE', img: 'tanuki', monitor: 'color', ids: ['g260336d9'] },
     { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color', ver: 'V0.39', ids: ['g68f1e0eb', 'g8ded1d83'] },
     { tape: 'demo/HAKOYA.mzt', name: 'HAKOYA.mzt', title: 'HAKOYA', img: 'hakoya', model: 'mz80k', ids: ['g1748e885'] },
+    { tape: 'demo/STARFORT.mzt', name: 'STARFORT.mzt', title: 'STAR FORT', img: 'starfort', model: 'mz700', ver: 'V1.00', ids: ['g19958433'] },
   ];
   const demoOf = id => (id && DEMOS.find(d => d.ids && d.ids.includes(id))) || null;   // the demo a game id belongs to
   const demoIds = id => { const d = demoOf(id); return d ? d.ids : id ? [id] : []; };   // that id and its other versions
@@ -650,6 +651,10 @@
     //   the course on the title = 1 / 2 / 3 (SPACE = 1).  Four buttons (no diagonals): a box pushed one way at a time
     //   (2026-12-11, drafted from the game's README; the author may move them)
     g1748e885: { name: 'HAKOYA', num: true, pad: 'cross', keys: [{ k: 'SPACE', l: '決定', c: 2, r: 0, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }, { k: 'Z', l: '戻す', c: 0, r: 1, w: 2, h: 1 }, { k: 'R', l: 'やり直し', c: 2, r: 1, w: 2, h: 1 }] },
+    // STAR FORT (the demo tape, MZ-700): it moves with WASD or the cursor keys (the pad sends the cursor keys: no num), shot = Z / J / SPACE
+    //   (held = rapid fire; SPACE also starts the game and skips the songs), missile up / down = X / K
+    //   (2026-12-11, drafted from the game's README; layout as ZEROLINE; the author may move them)
+    g19958433: { name: 'STAR FORT', num: false, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: 'ミサイル', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
   };
   const PADKEY = 'mz2k-pads';
   const padStore = () => { try { return JSON.parse(localStorage.getItem(PADKEY) || '{}'); } catch (e) { return {}; } };
@@ -2013,7 +2018,7 @@
   });
   $('demoStrip').innerHTML = DEMOS.map((d, i) => '<button class="demoCard" type="button" data-demoi="' + i + '" ' + (d.disk ? 'data-demo="' + d.disk + '"' : 'data-demotape="' + d.tape + '"') + ' title="' + d.title + '"><img src="img/demo/' + d.img + '.jpg" alt="" loading="lazy" width="320" height="240"><span>' + d.title + (d.ver ? ' <small class="ver">' + d.ver + '</small>' : '') + '</span></button>').join('');
   // a demo: a disk goes into drive 1 (the other drives and the tape come out), or a tape goes in (the disks come out);
-  //   the machine is the demo's (model: MZ-2000 when not named; HAKOYA is the MZ-80K's), and it starts from it (or the start screen asks for the tap first)
+  //   the machine is the demo's (model: MZ-2000 when not named; HAKOYA is the MZ-80K's, STAR FORT the MZ-700's), and it starts from it (or the start screen asks for the tap first)
   //   resume: the auto save's { name, time }, offered on the start screen beside it (a reload keeps the #name)
   //   (2026-12-10) the file is asked for with cache 'no-cache': the browser checks with the server each time (a short answer
   //   when it is the same), so a new version of a demo shows at once, not after the server's 10 minutes of caching; offline,
