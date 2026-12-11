@@ -5,7 +5,7 @@
 //   opt.planes: graphics planes fitted (MZ-2000 / 2200: 1..3, default 3; MZ-80B: 0..2, default 2)
 //   opt.ram:   power-on RAM contents (64 KB); otherwise random (the real RAM is not 00h at power on)
 //
-//   Hardware notes (see MZPLAYER_START.md): 8255 at E0h-E3h (A out: tape, VID; B in: BREAK, tape, blanking;
+//   Hardware notes: 8255 at E0h-E3h (A out: tape, VID; B in: BREAK, tape, blanking;
 //   C out: WDATA, BST, SOUND, NST, VGATE), 8253 at E4h-E7h (CLK0 = 31.25 kHz, OUT0 -> CLK1, OUT1 -> CLK2,
 //   gates 0/1 pulsed by writes to F0h-F3h), Z80 PIO at E8h-EBh (A: DISP, C/G, 80 columns, key strobe; B: keys),
 //   F4h-F7h graphics, D8h-DDh floppy (data inverted).  No interrupt reaches the CPU.
@@ -385,7 +385,7 @@
       if (!this.iplRom) this.iplPending = true;   // done at the next run (after the disks / tape are set)
     }
 
-    // ---- what the IPL does, without the ROM (the same steps as the real one; see MZPLAYER_START.md) ----
+    // ---- what the IPL does, without the ROM ----
     //   drive: the drive to start from ("Drive No? (1-4)"; chosen = picked there, so no tape instead).  The messages, their places
     //   and the menu follow the MZ-80B and MZ-2200 IPL ROMs (read 2026-11-29)
     iplBoot(drive, chosen) {

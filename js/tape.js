@@ -1,6 +1,6 @@
 // tape.js -- the MZ-80B / MZ-2000 cassette deck (data recorder).
 //   The tape is made from MZT files (128-byte header + body; several files one after another), as the pulses
-//   BASIC writes (MZ-1Z001's SAVE, see MZPLAYER_START.md):
+//   BASIC writes (MZ-1Z001's SAVE):
 //     1 bit = high then low.  0 = short (667 + 660 T), 1 = long (1332 + 1330 T).
 //     header: 10000 short, 40 long, 40 short, 1 long, [128 bytes, checksum (2 bytes, high first), 1 long], 256 short, [the same again]
 //     body:   11000 short, 20 long, 20 short, 1 long, [body, checksum, 1 long], 256 short, [the same again]

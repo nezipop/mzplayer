@@ -1,5 +1,7 @@
 # MZ-2K Player — MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー
 
+日本語 | [English](README.en.md)
+
 MZ-2K Player は、シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 のソフトを、ブラウザの中で動かすプレイヤーです。インストールは要りません。PC・スマホ(iPhone など)のブラウザで動きます。
 
 **シャープの IPL ROM・モニター ROM・文字 ROM・BASIC は入っていません。** MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムは、付属の 2K BASIC で動きます。お手持ちの BASIC を読み込んで使うこともできます。ROM が無くても、プレイヤーの IPL(本物と同じ手順でディスク・テープから起動)と字で動きます。
@@ -61,7 +63,7 @@ MZ-2K Player は、シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 の
 - `js/pit8253.js` 8253、`js/fdc.js` FDC と D88 / DSK、`js/tape.js` テープデッキと WAV の読み取り
 - `js/audio.js` 音、`js/font16.js` 文字、`js/keymap.js` キーの対応、`js/gamepad.js` ゲームパッド、`js/store.js` 保存、`js/state.js` ステート、`js/backup.js` バックアップ、`js/zip.js` ZIP を開く、`js/ui.js` ページ
 - `tools/` 文字を作る道具
-- `demo/` 作者の自作ゲーム(ディスク 4 本、テープ 1 本)
+- `demo/` デモのゲーム(ディスク 4 本、テープ 4 本)
 
 ## ライセンス
 - プレイヤーのプログラム: MIT ライセンス(`LICENSE.txt`)
