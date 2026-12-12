@@ -290,7 +290,12 @@
     //   monitor's entries (CALL 0003h ... 0047h) at least twice.
     //   MZ-700 (2026-12-10): as the 80K, and also switches its banks (OUT E0h-E6h) or writes its colour V-RAM (LD HL / DE /
     //   BC / (nn),A / A,(nn) with D800h-DFFFh) -> 'mz700'.  (An 80K program runs on the 700 too.)
-    static guessModel(body) {
+    //   2026-12-12 (seiji: 80K tapes, UCHOTOS and SHOOTER 80K, were called 700 ones): those patterns were found in the
+    //   bytes of other instructions (LD (IX+1),E0h + DD.. = DD 36 [01 E0 DD]; ADD A,21h + LD (43DCh),A = C6 [21 32 DC];
+    //   LD A,1 + CALL 2EDAh = 3E [01 CD DA]).  So the MZ-700's two signs are now looked for only in the code itself:
+    //   the instructions reached from the start address (load / exec of the header), following JP / JR / CALL / DJNZ
+    //   (Tape.codeFrom).  Code reached only through JP (HL) or a table is not seen: then no 700 sign, no warning.
+    static guessModel(body, load = 0, exec = load) {
       let f4 = 0, f67 = 0, outs = 0, k80 = 0, b700 = 0, col = 0;
       const ENTRY = new Set([0x03, 0x06, 0x09, 0x0C, 0x0F, 0x12, 0x15, 0x18, 0x1B, 0x1E, 0x21, 0x24, 0x27, 0x2A, 0x2D, 0x30, 0x33, 0x3B, 0x3E, 0x41, 0x44, 0x47]);
       for (let i = 0; i + 1 < body.length; i++) {
@@ -298,13 +303,51 @@
         if (o === 0xD3) { if (p === 0xF4) f4++; else if (p === 0xF6 || p === 0xF7) f67++; if ((p >= 0xE0 && p <= 0xEB) || (p >= 0xF4 && p <= 0xF7)) outs++; }
         if ((o === 0x32 || o === 0x3A || o === 0x21) && p <= 0x08 && body[i + 2] === 0xE0) k80++;
         if (o === 0xCD && ENTRY.has(p) && body[i + 2] === 0x00) k80++;
-        if (o === 0xD3 && p >= 0xE0 && p <= 0xE6) b700++;
-        if ((o === 0x21 || o === 0x11 || o === 0x01 || o === 0x32 || o === 0x3A) && body[i + 2] >= 0xD8 && body[i + 2] <= 0xDF) col++;
       }
       if (f67) return 'mz2000';
       if (f4) return 'mz80b';
-      if (k80 >= 2 && (b700 || col) && outs === b700) return 'mz700';
-      return !outs && k80 >= 2 ? 'mz80k' : null;
+      // OUTs to E0h-E6h only (the 700's banks; E0h-EBh / F4h-F7h are the MZ-2000 / 80B's ports): else not an 80K / 700 program
+      let outs700 = 0;
+      for (let i = 0; i + 1 < body.length; i++) if (body[i] === 0xD3 && body[i + 1] >= 0xE0 && body[i + 1] <= 0xE6) outs700++;
+      if (k80 < 2 || outs !== outs700) return null;
+      for (const i of Tape.codeFrom(body, load, exec)) {
+        const o = body[i], p = body[i + 1];
+        if (o === 0xD3 && p >= 0xE0 && p <= 0xE6) b700++;
+        if ((o === 0x21 || o === 0x11 || o === 0x01 || o === 0x32 || o === 0x3A) && body[i + 2] >= 0xD8 && body[i + 2] <= 0xDF) col++;
+      }
+      if (b700 || col) return 'mz700';
+      return outs ? null : 'mz80k';   // OUT (E0h)-like bytes that the code does not reach: cannot tell
+    }
+    // the offsets in body of the instructions reached from exec (body read to load): JP / JR / CALL / DJNZ / RST are
+    //   followed, RET / JP (HL) / JP (IX) / RETI / RETN end a path, a jump out of the body (a monitor call) is not followed.
+    static codeFrom(body, load, exec) {
+      const seen = new Uint8Array(body.length), out = [], todo = [exec - load];
+      const L3 = new Set([0x01, 0x11, 0x21, 0x31, 0x22, 0x2A, 0x32, 0x3A, 0xC2, 0xC3, 0xC4, 0xCA, 0xCC, 0xCD, 0xD2, 0xD4, 0xDA, 0xDC,
+        0xE2, 0xE4, 0xEA, 0xEC, 0xF2, 0xF4, 0xFA, 0xFC]);
+      const L2 = new Set([0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38,
+        0xC6, 0xCE, 0xD6, 0xDE, 0xE6, 0xEE, 0xF6, 0xFE, 0xD3, 0xDB, 0xCB]);
+      const IXD = new Set([0x34, 0x35, 0x36, 0x46, 0x4E, 0x56, 0x5E, 0x66, 0x6E, 0x7E, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x77,
+        0x86, 0x8E, 0x96, 0x9E, 0xA6, 0xAE, 0xB6, 0xBE]);
+      const len1 = o => (L3.has(o) ? 3 : L2.has(o) ? 2 : 1);
+      while (todo.length) {
+        let i = todo.pop();
+        while (i >= 0 && i < body.length && !seen[i]) {
+          seen[i] = 1; out.push(i);
+          const o = body[i], p = body[i + 1], nn = p | body[i + 2] << 8;
+          let n;
+          if (o === 0xED) n = (p & 0xC7) === 0x43 ? 4 : 2;
+          else if (o === 0xDD || o === 0xFD) n = p === 0xCB ? 4 : 1 + len1(p) + (IXD.has(p) ? 1 : 0);
+          else n = len1(o);
+          if (o === 0xC3) { i = nn - load; continue; }                                             // JP nn
+          if (o === 0x18) { i = i + 2 + (p << 24 >> 24); continue; }                               // JR e
+          if (o === 0xC9 || o === 0xE9 || ((o === 0xDD || o === 0xFD) && p === 0xE9) || (o === 0xED && (p === 0x45 || p === 0x4D))) break;
+          if (o === 0xCD || (o & 0xC7) === 0xC2 || (o & 0xC7) === 0xC4) todo.push(nn - load);      // CALL / JP cc / CALL cc
+          if (o === 0x10 || o === 0x20 || o === 0x28 || o === 0x30 || o === 0x38) todo.push(i + 2 + (p << 24 >> 24));   // DJNZ / JR cc
+          if ((o & 0xC7) === 0xC7) todo.push((o & 0x38) - load);                                     // RST
+          i += n;
+        }
+      }
+      return out.sort((a, b) => a - b);
     }
     // a file the IPL can start as it is: read to 0000h and started at 0000h, and short enough
     //   Also a file whose header addresses cannot be meant (the start is not inside the body where the header puts it,

@@ -1576,13 +1576,13 @@
     //   autoTape); a tape put in later, while the monitor waits, is started now.  A tape that looks made for the MZ-2000 /
     //   MZ-80B is asked about below
     //   (an MZ-80K tape on the MZ-700 too: the 700 runs most 80K programs)
-    const g0 = Tape.guessModel(f.body);
+    const g0 = Tape.guessModel(f.body, f.load, f.exec);
     if (isK() && (g0 === null || g0 === Models.family(set.model) || (is700() && g0 === 'mz80k'))) {
       if (running && mz.cpu.t >= 0.8 * mz.cpuHz) { mz.bootTape(); draw(); }
       return;
     }
     // (Tape.guessModel gives a family; switching to it picks the family's own model, models.js)
-    const guess = Tape.guessModel(f.body), other = guess && guess !== Models.family(set.model) ? guess : null;
+    const guess = Tape.guessModel(f.body, f.load, f.exec), other = guess && guess !== Models.family(set.model) ? guess : null;
     const why = [];
     if (other) why.push('このテープは ' + Models.name(Models.fam(other).model) + ' 用のようです(いまの機種は ' + Models.name(set.model) + ')。起動するときに ' + Models.name(Models.fam(other).model) + ' に切り替えます。');
     if (media.drives[0]) why.push('ドライブ 1 にディスク(' + media.drives[0].name + ')があるので、そのままではディスクが起動します。ディスクは入れたままにします。');
