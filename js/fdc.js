@@ -120,7 +120,7 @@
     constructor(d88) {
       this.disks = [null, null, null, null];
       if (d88) this.insert(0, d88);
-      this.drive = 0; this.motor = 0; this.side = 0;
+      this.drive = 0; this.motor = 0; this.side = 0; this.sel = true;   // sel: DCh bit 2 (true until a program writes DCh)
       this.cyl = [0, 0, 0, 0];                 // where each drive's head is
       this.trackReg = 0; this.sector = 1; this.data = 0; this.status = 0; this.cmd = 0;
       this.dir = 1; this.type = 1;
@@ -132,7 +132,11 @@
     insert(drive, buf, name) { this.disks[drive] = buf ? new Disk(buf, name) : null; }
     eject(drive) { this.disks[drive] = null; }
     hasDisk(drive) { return !!this.disks[drive]; }
-    disk() { return this.disks[this.drive]; }
+    // DCh bit 2 selects the drive (the IPL writes 84h + its number); with it 0 (80h: the motor only, or 00h) no drive is
+    //   selected and the FDC sees no READY.  Disk Hu-BASIC turns the motor on with 80h and waits for "not ready" before it
+    //   selects the drive (6FF1h-7023h of its MZ-2000 version, then 84h + number and a wait for ready, 7032h-7051h); with
+    //   READY always there it waited for ever on its first disk access (RUN "Start up.Bas", 2026-12-12)
+    disk() { return this.sel ? this.disks[this.drive] : null; }
     // one record (256 bytes, as the program sees it); rec = the record number of the MZ disk format (16 sectors x 2 sides)
     record(drive, rec) {
       const dk = this.disks[drive], out = new Uint8Array(256).fill(0xff);
@@ -176,7 +180,7 @@
             if (this.pos >= this.buf.length) this.finishWrite();
           }
           return;
-        case 0xDC: this.drive = (~v) & 3; this.motor = (~v) & 0x80; return;   // DCh is not inverted: undo the inversion
+        case 0xDC: this.drive = (~v) & 3; this.motor = (~v) & 0x80; this.sel = !!((~v) & 4); return;   // DCh is not inverted: undo the inversion
         case 0xDD: this.side = v & 1; return;
       }
     }
@@ -284,7 +288,7 @@
         case 0xD8: {
           let s;
           if (this.type === 1) s = this.statusType1();
-          else s = this.status | (this.disk() ? 0 : S_NOTRDY);
+          else s = (this.status & ~S_NOTRDY) | (this.disk() ? 0 : S_NOTRDY);   // (bit 7 follows the READY line, as in type I)
           if ((s & S_DRQ) && this.waitingFirst()) s &= ~S_DRQ;
           return ~s & 0xff;
         }
