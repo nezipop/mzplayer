@@ -603,6 +603,7 @@
     { tape: 'demo/ZEROLINE.mzt', name: 'ZEROLINE.mzt', title: 'ZEROLINE', img: 'zeroline', monitor: 'color', ver: 'V0.39', ids: ['g68f1e0eb', 'g8ded1d83'] },
     { tape: 'demo/HAKOYA.mzt', name: 'HAKOYA.mzt', title: 'HAKOYA', img: 'hakoya', model: 'mz80k', ids: ['g1748e885'] },
     { tape: 'demo/STARFORT.mzt', name: 'STARFORT.mzt', title: 'STAR FORT', img: 'starfort', model: 'mz700', ver: 'V1.00', ids: ['g19958433'] },
+    { tape: 'demo/STARFORT80K.mzt', name: 'STARFORT80K.mzt', title: 'STAR FORT', img: 'starfort80k', model: 'mz80k', ver: 'V1.01', ids: ['g8fc36364', 'ga2ce6347'] },
   ];
   const demoOf = id => (id && DEMOS.find(d => d.ids && d.ids.includes(id))) || null;   // the demo a game id belongs to
   const demoIds = id => { const d = demoOf(id); return d ? d.ids : id ? [id] : []; };   // that id and its other versions
@@ -627,7 +628,8 @@
   //   the MZ-700 the same buttons, its directions on its own cursor keys (the author, 2026-12-10)
   const PAD_DEFAULT_80K = { rows: [[{ k: 'SPACE', w: 2 }, 'Z', 'X'], ['CR', { k: 'SHIFT', w: 2 }]] };
   // the keys the pad's directions send: the ten-key 8 2 4 6 (the MZ-80K / 700: the digit keys 8 2 4 6, they have no ten-key) or the arrows
-  const dirKeys = () => padNum() ? (isK() ? { u: '8', d: '2', l: '4', r: '6' } : { u: 'テ8', d: 'テ2', l: 'テ4', r: 'テ6' }) : { u: '↑', d: '↓', l: '←', r: '→' };
+  //   (a game's keys may name its own: dirs: { u, d, l, r }, e.g. WASD when its cursor keys cannot go every diagonal; 2026-12-12)
+  const dirKeys = () => padProfile().p.dirs || (padNum() ? (isK() ? { u: '8', d: '2', l: '4', r: '6' } : { u: 'テ8', d: 'テ2', l: 'テ4', r: 'テ6' }) : { u: '↑', d: '↓', l: '←', r: '→' });
   const numName = () => isK() ? '数字キー' : 'テンキー';
   const PAD_PRESETS = {   // the author's own games (2026-11-29, the author's choice): the pad sends the ten-key in all of them
     // (2026-12-05, checked against what each game reads: one button per action; XELA BLADE fires on SPACE, CR, X and ten-key 9 alike,
@@ -656,6 +658,10 @@
     // STAR FORT (the demo tape, MZ-700): it moves with WASD or the cursor keys (the pad sends the cursor keys: no num), shot = Z / J / SPACE
     //   (held = rapid fire; SPACE also starts the game and skips the songs), missile up / down = X / K
     //   (2026-12-11, drafted from the game's README; layout as ZEROLINE; the author may move them)
+    // STAR FORT for MZ-80K (the demo tape): it moves with WASD, IJKL or the cursor keys; shot = SPACE / Z, missile up / down = N / C / X,
+    //   sound select on the title = 2 (V1.01; V1.00 was ga2ce6347: DEMOS ids).  The MZ-80K's cursor keys share one SHIFT (↑ = SHIFT ↓, ← = SHIFT →), so they cannot go up-right
+    //   or down-left: the pad sends W A S D (dirs).  Layout as the MZ-700 version (2026-12-12)
+    g8fc36364: { name: 'STAR FORT (MZ-80K)', num: false, dirs: { u: 'W', d: 'S', l: 'A', r: 'D' }, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'N', l: 'ミサイル', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
     g19958433: { name: 'STAR FORT', num: false, keys: [{ k: 'SPACE', l: '撃つ', c: 2, r: 0, w: 2, h: 2 }, { k: 'X', l: 'ミサイル', c: 2, r: 2, w: 2, h: 1 }, { k: 'PAUSE', c: 4, r: 0, w: 1, h: 1 }] },
   };
   const PADKEY = 'mz2k-pads';
@@ -950,7 +956,7 @@
     if (padEdit) {
       const hint = document.createElement('div'); hint.className = 'hint';
       hint.textContent = '編集中: ボタンを押すと、キー・文字・大きさを選べます。ドラッグで動かせます。空いた ＋ でボタンを足します。' +
-        ({ wheel: '十字は ' + (padNum() ? numName() + ' 8・2・4・6' : '矢印キー') + '。', cross: '十字キーは ' + (padNum() ? numName() + ' 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? numName() + ' 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
+        (prof.p.dirs ? '十字は ' + ['u', 'l', 'd', 'r'].map(c => prof.p.dirs[c]).join('・') + '。' : { wheel: '十字は ' + (padNum() ? numName() + ' 8・2・4・6' : '矢印キー') + '。', cross: '十字キーは ' + (padNum() ? numName() + ' 8・2・4・6' : '矢印キー') + '。', lr: '左右は ' + (padNum() ? numName() + ' 4・6' : '矢印キー') + '。', none: '' }[prof.p.pad || 'wheel']) + 'このゲームのキー: ' +
         { own: 'あなたの設定', author: '作者のおすすめ' + (prof.p.name ? '(' + prof.p.name + ')' : ''), default: '標準' }[prof.from];
       editWrap.appendChild(hint);
     }
