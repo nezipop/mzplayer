@@ -590,7 +590,8 @@
       <li>文章の説明は、見出しの右の<b>?</b>で出したり隠したりできます(押した状態は覚えます)。デモは「デモで遊ぶ」の絵を押すだけで始まります。</li>
       <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。ZIP に入ったままでも開けます(中のディスク・テープなどを取り出します)。拡張子で見分けます:
         ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、EmuZ-2000 TF-Edition のステート = MZE(保存したときの続きから。機種は MZ-2200 になります)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
-      <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには、音量の左のスピーカーのボタン)。ディスクがあればディスクから、無ければテープから起動します。狭い画面(スマホ)では、速さ・画面を画像で保存・機種・モニタは<b>…</b>のボタンの中に入っています。</li>
+      <li>画面の下の欄で<b>機種</b>(MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには、音量の左のスピーカーのボタン)。ディスクがあればディスクから、無ければテープから起動します。狭い画面(スマホ)では、速さ・画面を画像で保存・機種・モニタは<b>…</b>のボタンの中に入っています。</li>
+      <li><b>MZ-80K / MZ-700</b>: <b>機種</b>で MZ-80K か MZ-700 を選びます。モニター ROM が無くても、プレイヤーの自作モニター(MZP-80K / MZP-700。シャープのプログラムは使っていません)とプレイヤーの字で起動します。お手持ちのモニター ROM(4 KB)・文字 ROM(MZ-80K は 2 KB、MZ-700 は 4 KB)は、ROM の欄の「モニター 80K」「文字 80K」「モニター 700」「文字 700」で読み込むと、本物で起動します(モニター ROM は「ファイルを開く」で開いても、中身を見て正しい欄に入ります)。テープ(MZT など)を開くと、モニターが起動したあと、テープの最初のプログラムを機械が読み込んで始めます(<code>LOAD</code> を打たなくても始まります)。ほかの機種用に見えるテープは、機種を切り替えるか聞きます(MZ-700 では、MZ-80K のテープは聞かずにそのまま始めます)。<b>BASIC のプログラム</b>のテープは、そのままでは動きません(MZ-80K / MZ-700 用の BASIC はプレイヤーに付いていません)。お手持ちの BASIC の MZT(MZ-80K なら SP-5030、MZ-700 なら 1Z-013B など)を先に開いて起動し、BASIC が立ち上がってから、ソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。自作モニターで使えるコマンドは、MZP-80K は <code>LOAD</code> と <code>GOTO$番地</code>、MZP-700 は <code>L</code>(読み込んで実行)・<code>J 番地</code>・<code>M 番地</code>・<code>S 始め 終わり 実行</code>(テープに書く)・<code>V</code>(読んだものと比べる)・<code>B</code>(キーの音)です。</li>
       <li><b>BASIC が要るソフト</b>: MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムのテープを開くと、「2K BASIC で動かしますか?」と聞きます。<b>2K BASIC</b> は、MZ-1Z001 と同じように動くように、このプレイヤーのために書いた BASIC です。押すと 2K BASIC を起動して、<code>LOAD</code>・<code>RUN</code> をプレイヤーが打ちます(BASIC のあとに機械語が続くテープもそのまま)。MZ-1Z002(カラーの BASIC)のプログラム(COLOR・CCOLOR・BOX・PAINT・CIRCLE を使うもの)は、<b>2K COLOR BASIC</b> で動かします。MZ-80B の BASIC(SB-5520)のプログラムは、<b>2K BASIC 80B</b> で動かします(MZ-80B に切り替えます)。「すぐに試せるもの」の BASIC の段(または ROM の欄の「BASIC」の「起動」「COLOR で起動」「80B で起動」)で、BASIC だけを起動することもできます。モニタのコマンド(<code>MON</code>)は、まだ使えません。お手持ちの BASIC で動かすときは、BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
       <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
       <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
@@ -617,29 +618,29 @@
 </main>
 <div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
 <div id="drop">ここに落とすと読み込みます</div>
-<script src="js/z80.js?v=202612121020"></script>
-<script src="js/fdc.js?v=202612121020"></script>
-<script src="js/pit8253.js?v=202612121020"></script>
-<script src="js/tape.js?v=202612121020"></script>
-<script src="js/models.js?v=202612121020"></script>
-<script src="js/mz.js?v=202612121020"></script>
-<script src="js/mz80k.js?v=202612121020"></script>
-<script src="js/mon80k.js?v=202612121020"></script>
-<script src="js/font80k.js?v=202612121020"></script>
-<script src="js/mon700.js?v=202612121020"></script>
-<script src="js/font700.js?v=202612121020"></script>
-<script src="js/mz700.js?v=202612121020"></script>
-<script src="js/sheath.js?v=202612121020"></script>
-<script src="js/basic2k.js?v=202612121020"></script>
-<script src="js/audio.js?v=202612121020"></script>
-<script src="js/font16.js?v=202612121020"></script>
-<script src="js/keymap.js?v=202612121020"></script>
-<script src="js/gamepad.js?v=202612121020"></script>
-<script src="js/store.js?v=202612121020"></script>
-<script src="js/state.js?v=202612121020"></script>
-<script src="js/backup.js?v=202612121020"></script>
-<script src="js/zip.js?v=202612121020"></script>
-<script src="js/ui.js?v=202612121020"></script>
+<script src="js/z80.js?v=202612121239"></script>
+<script src="js/fdc.js?v=202612121239"></script>
+<script src="js/pit8253.js?v=202612121239"></script>
+<script src="js/tape.js?v=202612121239"></script>
+<script src="js/models.js?v=202612121239"></script>
+<script src="js/mz.js?v=202612121239"></script>
+<script src="js/mz80k.js?v=202612121239"></script>
+<script src="js/mon80k.js?v=202612121239"></script>
+<script src="js/font80k.js?v=202612121239"></script>
+<script src="js/mon700.js?v=202612121239"></script>
+<script src="js/font700.js?v=202612121239"></script>
+<script src="js/mz700.js?v=202612121239"></script>
+<script src="js/sheath.js?v=202612121239"></script>
+<script src="js/basic2k.js?v=202612121239"></script>
+<script src="js/audio.js?v=202612121239"></script>
+<script src="js/font16.js?v=202612121239"></script>
+<script src="js/keymap.js?v=202612121239"></script>
+<script src="js/gamepad.js?v=202612121239"></script>
+<script src="js/store.js?v=202612121239"></script>
+<script src="js/state.js?v=202612121239"></script>
+<script src="js/backup.js?v=202612121239"></script>
+<script src="js/zip.js?v=202612121239"></script>
+<script src="js/ui.js?v=202612121239"></script>
 <script>
 // the home-screen app and offline start (sw.js): only on https or localhost
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

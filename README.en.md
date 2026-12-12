@@ -42,6 +42,7 @@ The labels below are the Japanese ones you will see on screen.
 1. Open a file with 「ファイルを開く」 (Open file), or drop it on the page. ZIP files can be opened as they are (the disks, tapes etc. inside are taken out; several disks go into drives 1, 2, ... in name order)
 2. Choose the machine (機種) and use 「リセット…」 (Reset) → 「電源を入れ直す」 (Power cycle). It boots from the disk if there is one, otherwise from the tape
 3. When you open a BASIC program tape, it asks whether to run it on 2K BASIC. To use your own BASIC instead, boot from your BASIC MZT, then insert the software tape and type `LOAD` and `RUN`
+4. MZ-80K / MZ-700: choose it in 機種. Without a monitor ROM it boots the player's own monitor (MZP-80K / MZP-700); load your own monitor / character ROMs in the ROM section. When you open a tape, the machine loads and starts its first program once the monitor is up. BASIC programs need your own BASIC: boot from its MZT first, then `LOAD` and `RUN` (the player has no BASIC for the 80K / 700)
 
 The page's 「使い方」 (How to use) section has more details (in Japanese).
 
@@ -63,11 +64,15 @@ Just put this folder on a web server (GitHub Pages etc.). No server configuratio
 ## Contents
 - `index.html` the page
 - `js/z80.js` Z80 (all instructions, down to the undocumented flags)
-- `js/mz.js` the machine (models, memory banking, 8255, PIO, display, V-RAM wait states)
+- `js/models.js` the model table
+- `js/mz.js` the machine (MZ-80B / MZ-2000 / MZ-2200: memory banking, 8255, PIO, display, V-RAM wait states)
+- `js/mz80k.js` the MZ-80K / MZ-1200, `js/mz700.js` the MZ-700 (the 80K core with the 700's differences)
+- `js/mon80k.js`, `js/mon700.js` the player's own monitors (MZP-80K / MZP-700), `js/font80k.js`, `js/font700.js` the 80K / 700 characters
+- `js/basic2k.js` 2K BASIC, 2K COLOR BASIC, 2K BASIC 80B, `js/sheath.js` SHEATH (S-OS compatible)
 - `js/pit8253.js` 8253, `js/fdc.js` FDC and D88 / DSK, `js/tape.js` tape deck and WAV reading
 - `js/audio.js` sound, `js/font16.js` characters, `js/keymap.js` key mapping, `js/gamepad.js` gamepads, `js/store.js` storage, `js/state.js` states, `js/backup.js` backup, `js/zip.js` opening ZIPs, `js/ui.js` the page
 - `tools/` tools that build the character set
-- `demo/` the demo games (4 disks, 4 tapes)
+- `demo/` the demo games (4 disks, 5 tapes)
 
 ## License
 - Player program: MIT License (`LICENSE.txt`)

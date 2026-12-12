@@ -1452,7 +1452,8 @@
       return;
     }
     if ((f.load !== 0x545C && f.load !== 0x655C) || !window.MZBASIC2K) {
-      ask('「' + name + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' + own, [{ label: 'OK', value: 1 }]);
+      ask(isK() ? basicNoteK(name) :
+        '「' + name + '」は BASIC のプログラムです。このテープだけでは起動できません(IPL は「File mode error」になります)。' + own, [{ label: 'OK', value: 1 }]);
       return;
     }
     const color = needsColor(f) && !!window.MZBASIC2KC;
@@ -1462,6 +1463,13 @@
       (color ? '2K COLOR BASIC' : '2K BASIC') + ' を起動して、LOAD と RUN をプレイヤーが打ちます。' + (Models.family(set.model) !== 'mz2000' ? 'MZ-2000 に切り替えます。' : '') +
       '\n\nお手持ちの BASIC で動かすときは「やめる」を押して、BASIC の MZT で起動してから LOAD・RUN と打ってください。', [{ label: (color ? '2K COLOR BASIC' : '2K BASIC') + ' で動かす', value: 1 }]);
     if (r.value) basic2kStart(name, color);
+  }
+  // the MZ-80K / MZ-1200 / MZ-700 (2026-12-12): no IPL and no BASIC of the player's own; the monitor does not start a
+  //   BASIC program (mz80k.js bootTape starts mode 1 only), so the user's BASIC goes first
+  function basicNoteK(name) {
+    const m = Models.name(set.model), ex = is700() ? 'MZ-700 なら 1Z-013B など' : Models.name(set.model) + ' なら SP-5030 など';
+    return '「' + name + '」は BASIC のプログラムです。' + m + ' には BASIC が入っていないので、このテープだけでは動きません。\n\n' +
+      'お手持ちの BASIC の MZT(' + ex + ')を先に入れて起動し、BASIC が立ち上がってから、このテープを入れて LOAD・RUN と打ってください。';
   }
   function basic2kStart(name, color) {   // color: true = 2K COLOR BASIC, '80b' = 2K BASIC 80B (on the MZ-80B)
     const B = color === '80b' ? window.MZBASIC2KB : color ? window.MZBASIC2KC : window.MZBASIC2K; if (!B) return;

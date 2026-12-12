@@ -38,6 +38,7 @@ MZ-2K Player は、シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 の
 1. 「ファイルを開く」(または画面にファイルを落とす)で読み込む。ZIP に入ったままでも開ける(中のディスク・テープなどを取り出す。ディスクが何枚もあれば名前の順にドライブ 1・2…へ)
 2. 機種を選んで「リセット…」→「電源を入れ直す」。ディスクがあればディスクから、無ければテープから起動する
 3. BASIC のプログラムのテープは、開くと「2K BASIC で動かしますか?」と聞く。お手持ちの BASIC で動かすときは、BASIC の MZT で起動してから、ソフトのテープを入れて `LOAD`・`RUN`
+4. MZ-80K / MZ-700: 機種で選ぶ。モニター ROM が無ければプレイヤーの自作モニター(MZP-80K / MZP-700)で起動し、お手持ちのモニター ROM・文字 ROM は ROM の欄で読み込む。テープを開くと、モニターが起動したあと最初のプログラムを機械が読み込んで始める。BASIC のプログラムは、お手持ちの BASIC の MZT で先に起動してから `LOAD`・`RUN`(80K / 700 用の BASIC は付いていない)
 
 くわしくはページの「使い方」を見てください。
 
@@ -59,11 +60,15 @@ MZ-2K Player は、シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 の
 ## 中身
 - `index.html` ページ
 - `js/z80.js` Z80(全命令・未定義のフラグまで)
-- `js/mz.js` 機械本体(機種、メモリの切り替え、8255・PIO・画面・V-RAM の待ち)
+- `js/models.js` 機種の表
+- `js/mz.js` 機械本体(MZ-80B / MZ-2000 / MZ-2200。メモリの切り替え、8255・PIO・画面・V-RAM の待ち)
+- `js/mz80k.js` MZ-80K / MZ-1200 の本体、`js/mz700.js` MZ-700 の本体(80K の本体に 700 の違いを足したもの)
+- `js/mon80k.js`・`js/mon700.js` 自作モニター(MZP-80K / MZP-700)、`js/font80k.js`・`js/font700.js` 80K / 700 の字
+- `js/basic2k.js` 2K BASIC・2K COLOR BASIC・2K BASIC 80B、`js/sheath.js` SHEATH(S-OS 互換)
 - `js/pit8253.js` 8253、`js/fdc.js` FDC と D88 / DSK、`js/tape.js` テープデッキと WAV の読み取り
 - `js/audio.js` 音、`js/font16.js` 文字、`js/keymap.js` キーの対応、`js/gamepad.js` ゲームパッド、`js/store.js` 保存、`js/state.js` ステート、`js/backup.js` バックアップ、`js/zip.js` ZIP を開く、`js/ui.js` ページ
 - `tools/` 文字を作る道具
-- `demo/` デモのゲーム(ディスク 4 本、テープ 4 本)
+- `demo/` デモのゲーム(ディスク 4 本、テープ 5 本)
 
 ## ライセンス
 - プレイヤーのプログラム: MIT ライセンス(`LICENSE.txt`)
