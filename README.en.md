@@ -34,7 +34,7 @@ MZ-2K Player runs software for the Sharp MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ
 - Full screen: just the MZ screen, filling the display (PC, Android, iPad; not available in Safari on iPhone)
 - Auto-save: saves to the "auto" slot every minute while playing and when you switch to another app or tab. Next time, "continue" takes you back (can be turned off)
 - Backup: writes everything the browser keeps (ROMs, states, disk contents, settings, per-game keys) to one file (`.mz2kb`) and restores it. Asks the browser not to clear the storage (storage.persist)
-- Demos: the author's own games "XELA BLADE", "WIREGATE", "LIMIT OVER", "Liebel Senki" (リーベル戦記), "TANUKI TUMBLE" and "ZEROLINE" (tape), the MZ-80K box-pushing puzzle "HAKOYA" (tape, [source](https://github.com/nezipop/hakoya)) and the MZ-700 side-scrolling shooter "STAR FORT" (tape, Ver 1.00, checked on EmuZ-700 and real hardware; [distribution](https://github.com/nezipop/starfort)). Tap a title picture to play. From the BASIC row you can start 2K BASIC, 2K COLOR BASIC or 2K BASIC 80B right away
+- Demos: the author's own games "XELA BLADE", "WIREGATE", "LIMIT OVER", "Liebel Senki" (リーベル戦記), "TANUKI TUMBLE" and "ZEROLINE" (tape), the MZ-80K box-pushing puzzle "HAKOYA" (tape, [source](https://github.com/nezipop/hakoya)) and the MZ-700 side-scrolling shooter "STAR FORT" (tape, Ver 1.00, checked on EmuZ-700 and real hardware; [distribution](https://github.com/nezipop/starfort)), and its MZ-80K version "STAR FORT" (tape, Ver 1.01, not yet checked on real hardware; same distribution). Tap a title picture to play. From the BASIC row you can start 2K BASIC, 2K COLOR BASIC or 2K BASIC 80B right away
 
 ## How to use
 The labels below are the Japanese ones you will see on screen.
