@@ -474,7 +474,7 @@
   //   "ゲーム": a direction pad (arrows, or the ten-key 8 2 4 6 when that setting is on; slide the finger to change
   //   direction, diagonals press two keys) and big buttons.  "文字" / "機能" (2026-12-01, the author's choice; before,
   //   one "キー全部" face of up to 13 keys a row): the letters, digits and symbols, and the F keys, TAB, SFT LOCK, CLR,
-  //   BREAK, arrows and the ten-key.  SHIFT: a tap holds it until the next key is let go; held, it is down until let go
+  //   BREAK, arrows and the ten-key (2026-12-12: the MZ-2000's 機能 face became テンキー, the ten-key alone).  SHIFT: a tap holds it until the next key is let go; held, it is down until let go
 //   (2026-12-02, the author).  カナ and GRPH are taps (TAP_HOLD,
   //   as the PC's カタカナひらがな): the MZ software keeps their on / off itself, so a button lit "on" was a lie.
   //   Each character key shows what SHIFT makes with it small (OSK_SHIFTED; 2026-12-02, the author: before, its kana).
@@ -640,7 +640,7 @@
   //   pad: 'wheel' (default) / 'cross' (four buttons, no diagonals) / 'lr' (two buttons, left and right only) / 'none', rows: [[key, ...], ...] }
   //   where a key is an MZ key name (KEYS.NAMES) or { k: name, l: label, w: width }.  Which is used: the player's own (kept in
   //   this browser) > the author's (PAD_PRESETS, by the game's id: MZ.gameId, from the program as the IPL read it) > PAD_DEFAULT
-  // (2026-12-01, the author: games do not need BREAK; it is on the 機能 face)
+  // (2026-12-01, the author: games do not need BREAK; it is on the 文字 face)
   // (2026-12-01, the author: games need SHIFT, not BREAK)
   const PAD_DEFAULT = { rows: [[{ k: 'SPACE', w: 2 }, 'CR'], ['1', '2', '3', '4', '5'], ['Z', 'X', { k: 'SHIFT', w: 2 }]] };
   // the MZ-80K / MZ-1200 (2026-12-10, the author: its games move with the digit keys 8 2 4 6 and decide with SPACE, Z, X);
@@ -967,7 +967,8 @@
     // (2026-12-04) a mouse PC gets one face laid out as the real MZ-2000 keyboard (実機); a phone or tablet keeps 文字 / 機能
     const k80 = isK();   // the MZ-80K / MZ-1200 / MZ-700 (2026-12-10): its own 文字 / 機能 faces everywhere, no 実機 face yet
     if (!k80) { const tReal = tabBtn('real', '実機'); tReal.classList.add('tabReal'); tReal.addEventListener('click', fillRealGlyphs); }
-    const tk = tabBtn('keys', '文字'), tf = tabBtn('fn', '機能');
+    // the MZ-2000's third face is the ten-key alone (2026-12-12, the author: its other keys were all on 文字 too)
+    const tk = tabBtn('keys', '文字'), tf = tabBtn('fn', k80 ? '機能' : 'テンキー');
     if (!k80) { tk.classList.add('tabTouch'); tf.classList.add('tabTouch'); }
     const prof = padProfile();
     // the explanation is shown only while editing (2026-11-29); a small tag says whose keys these are
@@ -1133,14 +1134,10 @@
     const sl = keyEl('SFT LOCK', 'SFT\nLOCK', 1.5); sl.classList.add('lk2'); sr.insertBefore(sl, sr.firstChild); kp.appendChild(sr);
     kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', 'TAB', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
     box.appendChild(kp);
-    // the F keys, TAB, SFT LOCK, CLR, BREAK, the arrows and the ten-key
-    const fp = document.createElement('div'); fp.className = 'pane kbPane'; panes.fn = fp;
-    fp.appendChild(line(['F1', 'F2', 'F3', 'F4', 'F5']));
-    fp.appendChild(line(['F6', 'F7', 'F8', 'F9', 'F10']));
-    fp.appendChild(line(['TAB', ['SFT LOCK', 'SFT LOCK', 1.5], 'CLR', ['BREAK', 'BREAK', 1.5]]));
-    fp.appendChild(line(['↑', '↓', '←', '→']));
+    // the ten-key alone, big (2026-12-12, the author; before, a 機能 face with the F keys, TAB, SFT LOCK, CLR, BREAK and the
+    //   arrows too, all of them on the 文字 face as well: F1-F10 there by its F key)
+    const fp = document.createElement('div'); fp.className = 'pane tenPane'; panes.fn = fp;
     const tkl = document.createElement('div'); tkl.className = 'tenkey';
-    const tl = document.createElement('span'); tl.className = 'tl'; tl.textContent = 'テンキー'; tkl.appendChild(tl);
     // as on the real MZ-2000 (2026-12-01, the author): 7 8 9 + / 4 5 6 - / 1 2 3 ENT / 0 00 . ENT; ENT (two rows high,
     //   its name written downwards) is CR: table 4-5 has no place of its own for it
     const tg = document.createElement('div'); tg.className = 'tgrid';
