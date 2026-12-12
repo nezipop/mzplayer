@@ -403,7 +403,7 @@
     // カナ / GRPH / SFT LOCK / CR as the MZ sees them pressed: the screen keyboard's labels (setOskMode)
     if (KEYS !== window.MZKEYS) return;   // (the MZ-80K: no カナ / GRPH keys)
     const mk = (mz.keys[11] & 0x0b) | ((mz.keys[3] & 4) << 2), rise = mk & ~modeKeys; modeKeys = mk;
-    if (rise) { let m = oskMode; if (rise & 8) m = m === 'kana' ? '' : 'kana'; if (rise & 1) m = m === 'grph' ? '' : 'grph'; if (rise & 0x12) m = ''; setOskMode(m); }
+    if (rise) { let m = oskMode; if (rise & 8) m = m === 'kana' ? '' : 'kana'; if (rise & 1) m = m === 'grph' ? '' : 'grph'; if (rise & 2) m = m === 'lock' ? '' : 'lock'; if (rise & 0x10) m = ''; setOskMode(m); }
   }
   let modeKeys = 0;
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
@@ -481,7 +481,10 @@
   //   After カナ is pressed (on the screen or on the PC), the keys show the kana big and the small kana SHIFT makes
   //   (OSK_KANA / OSK_KANA_S, what MZ-1Z001 makes in カナ: the letters only, no ROM inside), until カナ again, GRPH,
   //   SFT LOCK or CR (as the BASIC's own rules; oskMode, followed in syncKeys from the keys the MZ sees).  After GRPH, the
-  //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S)
+  //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S).  SFT LOCK (2026-12-12, the author) is one of these modes too (the
+  //   BASIC's rules: again, カナ, GRPH or CR ends it): the letters show the small letter big (the other way, as the
+  //   BASIC types them).  Not lit (2026-12-12, the author): the real keyboard has no lamp; the BASIC's cursor shows it.  While the screen's SHIFT is on (tapped or held), each key shows what it makes
+  //   then big and its other character small (a key with nothing for SHIFT stays as it is)
   const nameToRB = {};
   //   (rebuilt when the machine changes; the MZ-80K's keys made with SHIFT (KEYS.COMBO) are 128 + the key under them)
   function buildNames() {
@@ -492,7 +495,10 @@
     for (const c in KEYS.CHAR) { const [r, bit, sh] = KEYS.CHAR[c]; if (sh) OSK_SHIFTED[KEYS.NAMES[r][bit]] = c; }
     if (KEYS === window.MZKEYS) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') OSK_SHIFTED[c] = c.toLowerCase();   // (not on the MZ-80K: its SHIFT + a letter is not a small letter)
   }
-  const STICKY = { SHIFT: 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
+  // SFT LOCK is pressed as SHIFT is (2026-12-12, the author): a tap keeps it down until the next key is let go.  MZ-1Z001
+  //   switches its lock as the key goes down, so it locks as before; Disk Hu-BASIC reads it held as CTRL (SFT LOCK + C = 3,
+  //   + M = 13; a tap alone locks nothing), so one finger types CTRL + a key
+  const STICKY = { SHIFT: 1, 'SFT LOCK': 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
   const OSK_KANA = { '1': 'ヌ', '2': 'フ', '3': 'ア', '4': 'ウ', '5': 'エ', '6': 'オ', '7': 'ヤ', '8': 'ユ', '9': 'ヨ', '0': 'ワ',
     Q: 'タ', W: 'テ', E: 'イ', R: 'ス', T: 'カ', Y: 'ン', U: 'ナ', I: 'ニ', O: 'ラ', P: 'セ',
     A: 'チ', S: 'ト', D: 'シ', F: 'ハ', G: 'キ', H: 'ク', J: 'マ', K: 'ノ', L: 'リ', ';': 'レ',
@@ -519,30 +525,36 @@
     g.putImageData(im, 0, 0);
     return (glyphCache[code] = c.toDataURL());
   }
-  let oskMode = '';   // '' / 'kana' / 'grph'
+  let oskMode = '', oskShift = false;   // oskMode: '' / 'kana' / 'grph' / 'lock'; oskShift: the screen's SHIFT is on
   function chLabel(b) {
     const n = b.dataset.n, kana = oskMode === 'kana' && OSK_KANA[n];
     const sm = document.createElement('small'); sm.className = 'kn';
     if (oskMode === 'grph') {
       b.textContent = '';
+      let g = OSK_GRPH[n], gs = OSK_GRPH_S[n];
+      if (oskShift && gs !== undefined) [g, gs] = [gs, g];
       const big = document.createElement('span'); big.className = 'gl';
-      if (OSK_GRPH[n] !== undefined) { const i = document.createElement('img'); i.src = glyph(OSK_GRPH[n]); i.alt = ''; big.appendChild(i); } else big.textContent = '\u00a0';
+      if (g !== undefined) { const i = document.createElement('img'); i.src = glyph(g); i.alt = ''; big.appendChild(i); } else big.textContent = '\u00a0';
       b.appendChild(big);
-      if (OSK_GRPH_S[n] !== undefined) { const i = document.createElement('img'); i.src = glyph(OSK_GRPH_S[n]); i.alt = ''; sm.appendChild(i); } else sm.textContent = '\u00a0';
+      if (gs !== undefined) { const i = document.createElement('img'); i.src = glyph(gs); i.alt = ''; sm.appendChild(i); } else sm.textContent = '\u00a0';
       b.appendChild(sm); return;
     }
-    b.textContent = kana ? OSK_KANA[n] : n;
-    sm.textContent = (kana ? OSK_KANA_S[n] : OSK_SHIFTED[n]) || '\u00a0'; b.appendChild(sm);
+    let t = kana ? OSK_KANA[n] : n, ts = (kana ? OSK_KANA_S[n] : OSK_SHIFTED[n]) || '';
+    if (oskMode === 'lock' && /^[A-Z]$/.test(n) && ts) [t, ts] = [ts, t];   // SFT LOCK: the letters the other way
+    if (oskShift && ts) [t, ts] = [ts, t];
+    b.textContent = t;
+    sm.textContent = ts || '\u00a0'; b.appendChild(sm);
   }
   // the graphic characters on the real keyboard's letter keys (drawn from the font in use; run when the face is shown)
   function fillRealGlyphs() { $('osk').querySelectorAll('.realKb img[data-code]').forEach(i => { i.src = glyph(+i.dataset.code); }); }
   function setOskMode(m) {
     if (m === oskMode) return;
-    oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph');
+    oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph'); $('osk').classList.toggle('lockMode', m === 'lock');
     $('osk').querySelectorAll('.k.ch').forEach(chLabel);
   }
   const sticky = new Set(), held = {};   // held: SHIFT pressed and not let go yet ({ used: another key pressed meanwhile })
-  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
+  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); if (n === 'SHIFT') setOskShift(on); syncKeys(); };
+  function setOskShift(on) { if (on === oskShift) return; oskShift = on; $('osk').querySelectorAll('.k.ch').forEach(chLabel); }
   //   plain: the "ゲーム" face's buttons are held while touched, SHIFT / カナ / GRPH too (a game reads them held)
   function keyEl(n, label, grow, plain) {
     const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
@@ -553,7 +565,12 @@
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
       if (n === 'Fn') { setFRow(!fRow); return; }
       if (STICKY[n] && !plain) {   // a tap: the next key only (again: off); held: down until let go, a normal key
-        if (sticky.has(n)) { sticky.delete(n); b.classList.remove('on'); press(n, false); return; }
+        if (sticky.has(n)) {
+          sticky.delete(n); b.classList.remove('on'); press(n, false);
+          // SFT LOCK tapped again: let go, then one short press (MZ-1Z001's lock goes off as SHIFT would not)
+          if (n === 'SFT LOCK' && mz) setTimeout(() => { if (!paused && mz) { oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD()); syncKeys(); } }, 100);
+          return;
+        }
         held[n] = { used: false }; b.classList.add('on'); press(n, true); return;
       }
       for (const h in held) held[h].used = true;
@@ -569,6 +586,8 @@
       if ((!plain && (STICKY[n] || TAPKEY[n])) || !b.classList.contains('on')) return;
       if (fRow && /^F\d+$/.test(n)) setTimeout(() => setFRow(false), 0);   // an F key from the 文字 face: the digits again
       e.preventDefault(); b.classList.remove('on'); press(n, false);
+      // SFT LOCK goes up with the key (left down alone a moment, MZ-1Z001 takes it as pressed again: the lock went off)
+      if (sticky.has('SFT LOCK')) { sticky.delete('SFT LOCK'); press('SFT LOCK', false); $('osk').querySelectorAll('.k.on').forEach(k => { if (k.dataset.n === 'SFT LOCK') k.classList.remove('on'); }); }
       if (sticky.size) setTimeout(() => { for (const s of sticky) press(s, false); sticky.clear(); $('osk').querySelectorAll('.k.on').forEach(k => { if (STICKY[k.dataset.n]) k.classList.remove('on'); }); }, 80);
     };
     b.dataset.n = n;
@@ -1108,8 +1127,10 @@
     kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
     kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';']));
     kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']));
-    kp.appendChild(line(['-', '^', '\\', '@', '[', ':', ']', '?']));
+    const sr = line(['-', '^', '\\', '@', '[', ':', ']', '?']);
     kanaLabels = false;
+    // SFT LOCK (2026-12-12, the author): at the left of the signs' row, over SHIFT, as on the real MZ-2000 (the A row's left end)
+    const sl = keyEl('SFT LOCK', 'SFT\nLOCK', 1.5); sl.classList.add('lk2'); sr.insertBefore(sl, sr.firstChild); kp.appendChild(sr);
     kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', 'TAB', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
     box.appendChild(kp);
     // the F keys, TAB, SFT LOCK, CLR, BREAK, the arrows and the ten-key
